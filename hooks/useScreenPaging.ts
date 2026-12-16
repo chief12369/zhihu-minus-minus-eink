@@ -83,7 +83,7 @@ export function useScreenPaging(
     }
 
     if (Math.abs(target - y) > 0.5) {
-      scrollToRef.current(target, true);
+      scrollToRef.current(target, false);
     }
   }, []);
 
@@ -101,7 +101,7 @@ export function useScreenPaging(
     const page = Math.round(y / pageHeight);
     const target = clampTarget(page, pageHeight, maxOffset);
     if (Math.abs(target - y) > 1) {
-      scrollToRef.current(target, true);
+      scrollToRef.current(target, false);
     }
   }, []);
 
