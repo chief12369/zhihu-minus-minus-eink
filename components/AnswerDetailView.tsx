@@ -33,6 +33,7 @@ import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useScrollHeaderAnim } from '@/hooks/useScrollAnimation';
+import { useScrollViewPaging } from '@/hooks/useScreenPaging';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { formatDate } from '@/utils/date';
 
@@ -61,7 +62,8 @@ export const AnswerDetailView = ({
   const backgroundColor = Colors[colorScheme].background;
   const _textColor = Colors[colorScheme].text;
 
-  const scrollViewRef = useRef<NativeScrollView>(null);
+  const { ref: scrollViewRef, handlers: pagingHandlers } =
+    useScrollViewPaging<NativeScrollView>();
   const { headerVisible, handleScroll } = useScrollHeaderAnim(
     300,
     onScroll,
@@ -277,6 +279,7 @@ export const AnswerDetailView = ({
 
       <Reanimated.ScrollView
         ref={scrollViewRef}
+        {...pagingHandlers}
         className="flex-1"
         style={{
           backgroundColor:

@@ -3,7 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { BlurView } from 'expo-blur';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Image, StyleSheet } from 'react-native';
+import {
+  ActivityIndicator,
+  Animated,
+  Image,
+  type ScrollView,
+  StyleSheet,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getArticle, getDailyDetail } from '@/api/zhihu';
 import { getArticleCollectionStatus } from '@/api/zhihu/collection';
@@ -27,6 +33,7 @@ import Colors from '@/constants/Colors';
 import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
+import { useScrollViewPaging } from '@/hooks/useScreenPaging';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuArticle } from '@/types/zhihu';
@@ -49,6 +56,8 @@ export default function ArticleDetail() {
   const [isLiked, setIsLiked] = useState(false); // Local liked menu state (optional)
 
   const scrollY = useRef(new Animated.Value(0)).current;
+  const { ref: pagingScrollRef, handlers: pagingHandlers } =
+    useScrollViewPaging<ScrollView>();
 
   // 1. 获取日报详情
   const {
@@ -309,6 +318,8 @@ export default function ArticleDetail() {
       </View>
 
       <Animated.ScrollView
+        ref={pagingScrollRef}
+        {...pagingHandlers}
         className="flex-1"
         style={{
           backgroundColor: isDark

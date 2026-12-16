@@ -1,4 +1,4 @@
-import { FlashList } from '@shopify/flash-list';
+import { PagedFlashList as FlashList } from '@/components/PagedFlashList';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';

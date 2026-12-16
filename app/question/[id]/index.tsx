@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  FlashList,
   type FlashListRef,
   useRecyclingState,
 } from '@shopify/flash-list';
+import { PagedFlashList as FlashList } from '@/components/PagedFlashList';
 import {
   type InfiniteData,
   useInfiniteQuery,

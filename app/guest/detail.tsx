@@ -11,12 +11,15 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { ZhihuContent } from '@/features/rich-content';
+import { useScrollViewPaging } from '@/hooks/useScreenPaging';
 
 export default function GuestDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const params = useLocalSearchParams();
+  const { ref: pagingScrollRef, handlers: pagingHandlers } =
+    useScrollViewPaging<ScrollView>();
 
   const textColor = Colors[colorScheme].text;
   const secondaryTextColor = Colors[colorScheme].textSecondary;
@@ -134,6 +137,8 @@ export default function GuestDetailScreen() {
       </View>
 
       <ScrollView
+        ref={pagingScrollRef}
+        {...pagingHandlers}
         className="flex-1"
         contentContainerStyle={{
           paddingBottom: insets.bottom + 40,

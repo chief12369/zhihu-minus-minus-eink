@@ -20,12 +20,15 @@ import { VoterListModal } from '@/components/VoterListModal';
 import Colors from '@/constants/Colors';
 import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
+import { useScrollViewPaging } from '@/hooks/useScreenPaging';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuPin, ZhihuPinPoll } from '@/types/zhihu';
 import { formatDateTime } from '@/utils/date';
 
 export default function PinDetailScreen() {
   const colorScheme = useColorScheme();
+  const { ref: pagingScrollRef, handlers: pagingHandlers } =
+    useScrollViewPaging<ScrollView>();
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -186,6 +189,8 @@ export default function PinDetailScreen() {
       />
 
       <ScrollView
+        ref={pagingScrollRef}
+        {...pagingHandlers}
         className="flex-1"
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
