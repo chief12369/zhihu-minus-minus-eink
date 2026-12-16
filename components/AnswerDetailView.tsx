@@ -48,6 +48,8 @@ interface AnswerDetailViewProps {
   onScroll?: (y: number) => void;
   scrollY?: SharedValue<number>;
   isFocused?: boolean;
+  /** 左右滑动切换回答：左滑传 1，右滑传 -1 */
+  onSwitchAnswer?: (direction: 1 | -1) => void;
 }
 
 export const AnswerDetailView = ({
@@ -56,6 +58,7 @@ export const AnswerDetailView = ({
   onScroll,
   scrollY,
   isFocused = false,
+  onSwitchAnswer,
 }: AnswerDetailViewProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -73,6 +76,7 @@ export const AnswerDetailView = ({
   } = useScrollViewPaging<NativeScrollView>(undefined, {
     tapToNext: true,
     getTapZone: () => ({ top: 84, bottom: windowHeight - 116 }),
+    onHorizontalFlip: onSwitchAnswer,
   });
   const { headerVisible, handleScroll } = useScrollHeaderAnim(
     300,

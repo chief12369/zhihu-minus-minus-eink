@@ -4,7 +4,11 @@ import {
   type LayoutChangeEvent,
   type ScrollView,
 } from 'react-native';
-import { Gesture } from 'react-native-gesture-handler';
+import {
+  type ComposedGesture,
+  Gesture,
+  type GestureType,
+} from 'react-native-gesture-handler';
 
 export interface PagingMetrics {
   /** 滚动容器可视高度（一屏高度） */
@@ -20,6 +24,10 @@ const SWIPE_ACTIVATE_DP = 12;
 /** 松手时位移或速度超过阈值才翻页，否则视为未翻页 */
 const SWIPE_DISTANCE_DP = 24;
 const SWIPE_VELOCITY = 250;
+/** 左右滑动（如回答页切换下一个回答）的激活 / 生效阈值 */
+const HSWIPE_ACTIVATE_DP = 14;
+const HSWIPE_DISTANCE_DP = 30;
+const HSWIPE_VELOCITY = 300;
 
 /**
  * 计算翻页目标偏移：永远落在 0、H、2H … 、maxOffset 这些整屏边界上。
@@ -62,28 +70,64 @@ export function usePagingGesture(params: {
   onFlip: (direction: 1 | -1) => void;
   /** 传入即启用“点一下翻页”，返回 1 下一页 / -1 上一页 / null 不处理 */
   getTapDirection?: (x: number, y: number) => 1 | -1 | null;
+  /** 传入即启用“左右滑动”，左滑传 1 / 右滑传 -1（例如回答页切换回答） */
+  onHorizontalFlip?: (direction: 1 | -1) => void;
 }) {
   const onFlipRef = useRef(params.onFlip);
   onFlipRef.current = params.onFlip;
   const tapDirRef = useRef(params.getTapDirection);
   tapDirRef.current = params.getTapDirection;
   const useTap = Boolean(params.getTapDirection);
+  const onHorizontalRef = useRef(params.onHorizontalFlip);
+  onHorizontalRef.current = params.onHorizontalFlip;
+  const useHorizontal = Boolean(params.onHorizontalFlip);
 
   return useMemo(() => {
-    const pan = Gesture.Pan()
-      .enabled(params.enabled)
-      .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
-      .failOffsetX([-18, 18])
-      .runOnJS(true)
-      .onEnd((event) => {
-        const dy = event.translationY;
-        const vy = event.velocityY;
-        if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
-          onFlipRef.current(1);
-        } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
-          onFlipRef.current(-1);
-        }
-      });
+    let pan: GestureType | ComposedGesture;
+    if (useHorizontal) {
+      // 同时支持上下翻屏与左右切换：按手指主要移动方向判定，避免斜向误触
+      pan = Gesture.Pan()
+        .enabled(params.enabled)
+        .activeOffsetX([-HSWIPE_ACTIVATE_DP, HSWIPE_ACTIVATE_DP])
+        .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
+        .runOnJS(true)
+        .onEnd((event) => {
+          const dx = event.translationX;
+          const dy = event.translationY;
+          const adx = Math.abs(dx);
+          const ady = Math.abs(dy);
+          if (adx > ady) {
+            const vx = event.velocityX;
+            if (dx <= -HSWIPE_DISTANCE_DP || vx <= -HSWIPE_VELOCITY) {
+              onHorizontalRef.current?.(1);
+            } else if (dx >= HSWIPE_DISTANCE_DP || vx >= HSWIPE_VELOCITY) {
+              onHorizontalRef.current?.(-1);
+            }
+            return;
+          }
+          const vy = event.velocityY;
+          if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
+            onFlipRef.current(1);
+          } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
+            onFlipRef.current(-1);
+          }
+        });
+    } else {
+      pan = Gesture.Pan()
+        .enabled(params.enabled)
+        .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
+        .failOffsetX([-18, 18])
+        .runOnJS(true)
+        .onEnd((event) => {
+          const dy = event.translationY;
+          const vy = event.velocityY;
+          if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
+            onFlipRef.current(1);
+          } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
+            onFlipRef.current(-1);
+          }
+        });
+    }
 
     if (!useTap) return pan;
 
@@ -101,7 +145,7 @@ export function usePagingGesture(params: {
       });
 
     return Gesture.Exclusive(pan, tap);
-  }, [params.enabled, useTap]);
+  }, [params.enabled, useTap, useHorizontal]);
 }
 
 export interface ScrollPagingOptions {
@@ -111,6 +155,8 @@ export interface ScrollPagingOptions {
   getTapZone?: () => { top: number; bottom: number } | null;
   /** 左侧视为“上一页”的宽度比例，默认 0.35 */
   tapPrevLeftRatio?: number;
+  /** 左右滑动回调：左滑传 1 / 右滑传 -1（例如回答页切换回答） */
+  onHorizontalFlip?: (direction: 1 | -1) => void;
 }
 
 /**
@@ -159,6 +205,7 @@ export function useScrollViewPaging<
     enabled: true,
     onFlip: flip,
     getTapDirection,
+    onHorizontalFlip: options?.onHorizontalFlip,
   });
 
   // 同步真实滚动偏移（例如被无障碍服务等外部方式滚动后，下次翻页仍能正确吸附）

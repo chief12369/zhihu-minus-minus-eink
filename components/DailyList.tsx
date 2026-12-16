@@ -258,7 +258,7 @@ export const DailyList = React.forwardRef<
       onEndReached={() => {
         if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
       }}
-      tapZoneBottomInset={DAILY_PAGE_BOTTOM + 56}
+      tapZoneBottomInset={DAILY_PAGE_BOTTOM}
       onCenterPress={handleCenterPress}
       renderPage={(page) => (
         <DailyInkPage

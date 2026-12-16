@@ -117,6 +117,9 @@ export default function AnswerDetailScreen() {
   }, [answerIds, initialId]);
 
   const [currentPage, setCurrentPage] = useState(initialPage);
+  const pagerRef = useRef<PagerView>(null);
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
   const [isSharing, setIsSharing] = useState(false);
   const [shareData, setShareData] = useState<{
     id: string;
@@ -301,11 +304,13 @@ export default function AnswerDetailScreen() {
 
       <PagerView
         key={pagerKey}
+        ref={pagerRef}
         style={{ flex: 1 }}
         initialPage={initialPage}
         offscreenPageLimit={1}
         onPageSelected={(e) => {
           const newIndex = e.nativeEvent.position;
+          currentPageRef.current = newIndex;
           setCurrentPage(newIndex);
           const newId = answerIds[newIndex];
           if (newId) {
@@ -338,6 +343,16 @@ export default function AnswerDetailScreen() {
               questionId={questionId as string}
               isFocused={index === currentPage}
               scrollY={scrollY}
+              onSwitchAnswer={(direction) => {
+                if (index !== currentPageRef.current) return;
+                const next = currentPageRef.current + direction;
+                if (next < 0) return;
+                if (next >= answerIds.length) {
+                  if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+                  return;
+                }
+                pagerRef.current?.setPageWithoutAnimation(next);
+              }}
               onScroll={(y) => {
                 scrollPositions.current[aid] = y;
                 if (index === currentPage) {

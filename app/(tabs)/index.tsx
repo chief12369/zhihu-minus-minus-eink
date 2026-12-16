@@ -1305,8 +1305,8 @@ const FeedList = React.forwardRef<
 
     const pageTopPadding = insets.top + TOP_NAV_HEIGHT + 12;
     const pageBottomPadding = insets.bottom + BOTTOM_NAV_HEIGHT + 12;
-    // 左右点按翻页区在底部给导航栏与“展开全文”按钮留出空间
-    const tapZoneBottomInset = pageBottomPadding + 56;
+    // 点按区底部与书页内容底部对齐（中间区域同时覆盖「展开全文」按钮）
+    const tapZoneBottomInset = pageBottomPadding;
 
     const getPageKey = (item: FeedListItem, index: number) => {
       if (isCollapsedGroup(item)) return `collapsed-${item.groupKey}`;
