@@ -741,7 +741,7 @@ const LinkCardRenderer: CustomBlockRenderer = ({
   return <TDefaultRenderer tnode={tnode} {...props} />;
 };
 
-const renderers = {
+export const renderers = {
   p: P_Renderer,
   img: IMG_Renderer,
   a: LinkCardRenderer,

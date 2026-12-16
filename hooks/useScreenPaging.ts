@@ -31,8 +31,8 @@ const HSWIPE_DISTANCE_DP = 32;
 const HSWIPE_VELOCITY = 300;
 /** 正文重叠翻页：每行参考行高（dp，未含系统字体缩放） */
 const OVERLAP_LINE_HEIGHT_DP = 28;
-/** 默认保留的重叠行数（上一屏最后 N 行 = 下一屏前 N 行） */
-const DEFAULT_OVERLAP_LINES = 3;
+/** 默认不再保留重叠行（回答/文章正文已改为真分页；剩余的滚动翻页页按整屏对齐） */
+const DEFAULT_OVERLAP_LINES = 0;
 
 /**
  * 计算翻页目标偏移：永远落在 0、H、2H … 、maxOffset 这些整屏边界上。

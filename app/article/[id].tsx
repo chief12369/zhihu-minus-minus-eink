@@ -5,11 +5,8 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   Image,
-  type ScrollView,
   StyleSheet,
-  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getArticle, getDailyDetail } from '@/api/zhihu';
@@ -31,12 +28,10 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
+import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
+import { PagedZhihuReader } from '@/components/PagedZhihuReader';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
-import { useScrollViewPaging } from '@/hooks/useScreenPaging';
-import { usePagingTextSelection } from '@/hooks/usePagingTextSelection';
-import { PagedContainer } from '@/components/PagedContainer';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuArticle } from '@/types/zhihu';
@@ -58,19 +53,6 @@ export default function ArticleDetail() {
   const [menuVisible, setMenuVisible] = useState(false);
   const [isLiked, setIsLiked] = useState(false); // Local liked menu state (optional)
 
-  const scrollY = useRef(new Animated.Value(0)).current;
-  const { height: windowHeight } = useWindowDimensions();
-  const { selectable: textSelectable, touchCaptureHandlers } =
-    usePagingTextSelection();
-  const {
-    ref: pagingScrollRef,
-    gesture: pagingGesture,
-    scrollProps: pagingScrollProps,
-    syncOffset: syncPagingOffset,
-  } = useScrollViewPaging<ScrollView>(undefined, {
-    tapToNext: true,
-    getTapZone: () => ({ top: 84, bottom: windowHeight - 116 }),
-  });
 
   // 1. 获取日报详情
   const {
@@ -208,19 +190,6 @@ export default function ArticleDetail() {
     if (token) router.push(`/user/${token}`);
   };
 
-  // Header Animation values
-  const headerBgOpacity = scrollY.interpolate({
-    inputRange: [0, 80],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-
-  const headerTitleOpacity = scrollY.interpolate({
-    inputRange: [80, 140],
-    outputRange: [0, 1],
-    extrapolate: 'clamp',
-  });
-
   if (isLoading && !data) {
     return (
       <View className="flex-1 justify-center items-center">
@@ -270,6 +239,182 @@ export default function ArticleDetail() {
     );
   }
 
+  // 日报正文自带 meta 作者块（头像图会被放大成整屏高，且挤占首页），
+  // 阅读分页时去掉该块，只保留标题大图 + 正文段落。
+  const readerContent = isDaily
+    ? (data.body || '').replace(
+        /<div class="meta">[\s\S]*?<\/div>/i,
+        '',
+      )
+    : data.content;
+
+  const leadingBlocks = isDaily
+    ? [
+        <View
+          key="daily-hero"
+          className="w-full h-[220px] rounded-xl overflow-hidden relative mb-3 bg-transparent"
+        >
+          <Image source={{ uri: data.image }} className="w-full h-full" />
+          <View
+            className="absolute bottom-0 p-4 w-full"
+            style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+          >
+            <Text
+              className="text-[20px] font-bold"
+              style={{ color: '#FFFFFF' }}
+            >
+              {data.title}
+            </Text>
+            {data.image_source ? (
+              <Text
+                className="text-right mt-1 text-[10px]"
+                style={{ color: 'rgba(255,255,255,0.7)' }}
+              >
+                {data.image_source}
+              </Text>
+            ) : null}
+          </View>
+        </View>,
+      ]
+    : [
+        <Text
+          key="title"
+          className="text-2xl font-bold leading-8 mb-3"
+        >
+          {data.title}
+        </Text>,
+        <View
+          key="author"
+          className="flex-row items-center justify-between bg-transparent pb-4"
+        >
+          <BouncyButton
+            onPress={goToProfile}
+            className="flex-row items-center flex-1 bg-transparent"
+          >
+            <StableAvatar
+              uri={authorAvatarUrl}
+              className="w-11 h-11 rounded-full"
+            />
+            <View className="ml-3 flex-1 bg-transparent">
+              <Text className="text-base font-bold">
+                {data.author?.name}
+              </Text>
+              <Text
+                type="secondary"
+                className="text-[13px] text-tertiary dark:text-tertiary-dark mt-0.5"
+                numberOfLines={1}
+              >
+                {data.author?.headline}
+              </Text>
+            </View>
+          </BouncyButton>
+          <BouncyButton
+            className="px-[15px] py-1.5 rounded-[20px]"
+            style={[
+              !data.author?.is_following
+                ? { backgroundColor: primaryTransparent }
+                : {
+                    backgroundColor: 'transparent',
+                    borderWidth: 1,
+                    borderColor: Colors[colorScheme].border,
+                  },
+            ]}
+            onPress={() => followMutation.mutate()}
+            disabled={followMutation.isPending}
+          >
+            <Text
+              className="text-sm font-bold"
+              style={[
+                data.author?.is_following
+                  ? { color: Colors[colorScheme].textSecondary }
+                  : { color: tintColor },
+              ]}
+            >
+              {data.author?.is_following ? '已关注' : '关注'}
+            </Text>
+          </BouncyButton>
+        </View>,
+      ];
+
+  const trailingBlocks = isDaily
+    ? []
+    : [
+        ...(columnCard
+          ? [
+              <View key="column" className="mt-8 mb-2 bg-transparent">
+                <Text className="text-sm font-bold mb-3">收录于专栏</Text>
+                <BouncyButton
+                  onPress={() => router.push(`/column/${columnCard.id}`)}
+                  className="flex-row items-center p-4 rounded-xl border"
+                  style={{
+                    borderColor: Colors[colorScheme].border,
+                    backgroundColor: Colors[colorScheme].surface,
+                  }}
+                >
+                  <Image
+                    source={{ uri: columnCard.image_url }}
+                    className="w-12 h-12 rounded-lg"
+                  />
+                  <View className="flex-1 ml-3 bg-transparent">
+                    <Text className="text-base font-bold" numberOfLines={1}>
+                      {columnCard.title}
+                    </Text>
+                    <Text
+                      type="secondary"
+                      className="text-xs mt-1"
+                      numberOfLines={1}
+                    >
+                      {columnCard.extra ||
+                        `${columnCard.intro || '知乎专栏'}`}
+                    </Text>
+                  </View>
+                  <BouncyButton
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      columnFollowMutation.mutate();
+                    }}
+                    className="px-4 py-1.5 rounded-full"
+                    style={[
+                      {
+                        backgroundColor: columnCard.is_following
+                          ? 'transparent'
+                          : tintColor,
+                      },
+                      columnCard.is_following && {
+                        borderWidth: 1,
+                        borderColor: Colors[colorScheme].border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        color: columnCard.is_following
+                          ? Colors[colorScheme].textSecondary
+                          : Colors[colorScheme].textInverse,
+                      }}
+                      className="font-bold text-sm"
+                    >
+                      {columnCard.is_following ? '已关注' : '关注'}
+                    </Text>
+                  </BouncyButton>
+                </BouncyButton>
+              </View>,
+            ]
+          : []),
+        ...(data.created
+          ? [
+              <View key="pub">
+                <Text
+                  type="secondary"
+                  className="text-[#bbb] text-[13px] mt-6 italic"
+                >
+                  发布于 {formatDate(data.created)}
+                </Text>
+              </View>,
+            ]
+          : []),
+      ];
+
   return (
     <View className="flex-1">
       {/* Hide native header */}
@@ -286,21 +431,6 @@ export default function ArticleDetail() {
         }}
         pointerEvents="box-none"
       >
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFillObject,
-            {
-              backgroundColor: Colors[colorScheme].backgroundSecondary,
-              opacity: headerBgOpacity,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-              borderBottomColor: isDark
-                ? 'rgba(255,255,255,0.1)'
-                : 'rgba(0,0,0,0.1)',
-            },
-          ]}
-          pointerEvents="none"
-        />
-
         <BouncyButton
           onPress={() => router.back()}
           className="w-10 h-10 justify-center items-center z-50 rounded-full"
@@ -308,19 +438,7 @@ export default function ArticleDetail() {
           <Ionicons name="chevron-back" size={28} color={textColor} />
         </BouncyButton>
 
-        <Animated.View
-          className="flex-1 mx-4"
-          style={{ opacity: headerTitleOpacity }}
-          pointerEvents="none"
-        >
-          <Text
-            className="text-[16px] font-bold text-center"
-            numberOfLines={1}
-            style={{ color: textColor }}
-          >
-            {data.title}
-          </Text>
-        </Animated.View>
+        <View className="flex-1" />
 
         <BouncyButton
           onPress={() => setIsSharing(true)}
@@ -330,191 +448,25 @@ export default function ArticleDetail() {
         </BouncyButton>
       </View>
 
-      <PagedContainer gesture={pagingGesture}>
-      <Animated.ScrollView
-        ref={pagingScrollRef}
-        {...pagingScrollProps}
-        {...touchCaptureHandlers}
+      <View
         className="flex-1"
         style={{
           backgroundColor: isDark
             ? 'rgba(34, 34, 34, 0.85)'
             : 'rgba(255, 255, 255, 0.9)',
-        }}
-        scrollEventThrottle={16}
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          {
-            useNativeDriver: true,
-            listener: (e: any) =>
-              syncPagingOffset(e?.nativeEvent?.contentOffset?.y),
-          },
-        )}
-        contentContainerStyle={{
-          paddingTop: isDaily ? 0 : insets.top + 60,
-          paddingBottom: isDaily ? 100 + insets.bottom : 120 + insets.bottom,
+          paddingTop: insets.top + (isDaily ? 52 : 60),
+          paddingBottom: (isDaily ? 24 : 96) + insets.bottom,
         }}
       >
-        {isDaily ? (
-          <View className="w-full h-[300px] relative">
-            <Image source={{ uri: data.image }} className="w-full h-full" />
-            <View
-              className="absolute bottom-0 p-5 w-full"
-              style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
-            >
-              <Text className="text-white text-[22px] font-bold">
-                {data.title}
-              </Text>
-              {data.image_source && (
-                <Text
-                  className="text-right mt-2 text-[10px]"
-                  style={{ color: 'rgba(255,255,255,0.7)' }}
-                >
-                  {data.image_source}
-                </Text>
-              )}
-            </View>
-          </View>
-        ) : (
-          <View className="p-5 pt-[10px]">
-            <Text className="text-2xl font-bold leading-8 mb-5">
-              {data.title}
-            </Text>
-            <View className="flex-row items-center justify-between bg-transparent mt-2">
-              <BouncyButton
-                onPress={goToProfile}
-                className="flex-row items-center flex-1 bg-transparent"
-              >
-                <StableAvatar
-                  uri={authorAvatarUrl}
-                  className="w-11 h-11 rounded-full"
-                />
-                <View className="ml-3 flex-1 bg-transparent">
-                  <Text className="text-base font-bold">
-                    {data.author?.name}
-                  </Text>
-                  <Text
-                    type="secondary"
-                    className="text-[13px] text-tertiary dark:text-tertiary-dark mt-0.5"
-                    numberOfLines={1}
-                  >
-                    {data.author?.headline}
-                  </Text>
-                </View>
-              </BouncyButton>
-              <BouncyButton
-                className="px-[15px] py-1.5 rounded-[20px]"
-                style={[
-                  !data.author?.is_following
-                    ? { backgroundColor: primaryTransparent }
-                    : {
-                        backgroundColor: 'transparent',
-                        borderWidth: 1,
-                        borderColor: Colors[colorScheme].border,
-                      },
-                ]}
-                onPress={() => followMutation.mutate()}
-                disabled={followMutation.isPending}
-              >
-                <Text
-                  className="text-sm font-bold"
-                  style={[
-                    data.author?.is_following
-                      ? { color: Colors[colorScheme].textSecondary }
-                      : { color: tintColor },
-                  ]}
-                >
-                  {data.author?.is_following ? '已关注' : '关注'}
-                </Text>
-              </BouncyButton>
-            </View>
-          </View>
-        )}
-
-        {/* Content Render */}
-        <View className="px-[15px] bg-transparent mt-3">
-          <ZhihuContent
-            content={isDaily ? data.body : data.content}
-            objectId={id as string}
-            type="article"
-            selectable={textSelectable}
-          />
-        </View>
-
-        {/* Column Card section */}
-        {!isDaily && columnCard && (
-          <View className="px-5 mt-8 mb-4 bg-transparent">
-            <Text className="text-sm font-bold mb-3">收录于专栏</Text>
-            <BouncyButton
-              onPress={() => router.push(`/column/${columnCard.id}`)}
-              className="flex-row items-center p-4 rounded-xl border"
-              style={{
-                borderColor: Colors[colorScheme].border,
-                backgroundColor: Colors[colorScheme].surface,
-              }}
-            >
-              <Image
-                source={{ uri: columnCard.image_url }}
-                className="w-12 h-12 rounded-lg"
-              />
-              <View className="flex-1 ml-3 bg-transparent">
-                <Text className="text-base font-bold" numberOfLines={1}>
-                  {columnCard.title}
-                </Text>
-                <Text
-                  type="secondary"
-                  className="text-xs mt-1"
-                  numberOfLines={1}
-                >
-                  {columnCard.extra || `${columnCard.intro || '知乎专栏'}`}
-                </Text>
-              </View>
-              <BouncyButton
-                onPress={(e) => {
-                  e.stopPropagation();
-                  columnFollowMutation.mutate();
-                }}
-                className="px-4 py-1.5 rounded-full"
-                style={[
-                  {
-                    backgroundColor: columnCard.is_following
-                      ? 'transparent'
-                      : tintColor,
-                  },
-                  columnCard.is_following && {
-                    borderWidth: 1,
-                    borderColor: Colors[colorScheme].border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: columnCard.is_following
-                      ? Colors[colorScheme].textSecondary
-                      : Colors[colorScheme].textInverse,
-                  }}
-                  className="font-bold text-sm"
-                >
-                  {columnCard.is_following ? '已关注' : '关注'}
-                </Text>
-              </BouncyButton>
-            </BouncyButton>
-          </View>
-        )}
-
-        {/* Publish time and copyright notice for standard articles */}
-        {!isDaily && data.created && (
-          <View className="px-5">
-            <Text
-              type="secondary"
-              className="text-[#bbb] text-[13px] mt-[30px] italic pb-5"
-            >
-              发布于 {formatDate(data.created)}
-            </Text>
-          </View>
-        )}
-      </Animated.ScrollView>
-      </PagedContainer>
+        <PagedZhihuReader
+          contentKey={`${id}:${isDaily ? 'd' : 'a'}:${readerContent?.length ?? 0}:${data.title ?? ''}`}
+          content={readerContent}
+          objectId={id as string}
+          type="article"
+          leading={leadingBlocks}
+          trailing={trailingBlocks}
+        />
+      </View>
 
       {/* Floating Footer Actions for Standard Articles */}
       {!isDaily && (
