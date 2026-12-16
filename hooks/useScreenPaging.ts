@@ -1,128 +1,186 @@
-import { useCallback, useRef } from 'react';
-import type {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
-  ScrollView,
-} from 'react-native';
+import { useCallback, useMemo, useRef } from 'react';
+import type { LayoutChangeEvent, ScrollView } from 'react-native';
+import { Gesture } from 'react-native-gesture-handler';
 
-type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
-
-export interface ScreenPagingHandlers {
-  onScrollBeginDrag: (event: ScrollEvent) => void;
-  onScrollEndDrag: (event: ScrollEvent) => void;
-  onMomentumScrollEnd: (event: ScrollEvent) => void;
+export interface PagingMetrics {
+  /** 滚动容器可视高度（一屏高度） */
+  viewportH: number;
+  /** 内容总高度 */
+  contentH: number;
+  /** 当前滚动偏移 */
+  offset: number;
 }
 
-/** 手指至少要移动多少像素才算一次“翻页”意图，否则视为误触回弹。 */
-const MIN_SWIPE_PX = 14;
-/** 或者移动超过一屏高度的这个比例也算翻页。 */
-const MIN_SWIPE_RATIO = 0.04;
-
-function clampTarget(page: number, pageHeight: number, maxOffset: number) {
-  'worklet';
-  if (pageHeight <= 0 || page <= 0) return 0;
-  const target = page * pageHeight;
-  return target >= maxOffset ? maxOffset : target;
-}
+/** 手势至少移动多少逻辑像素才视为滑动翻页 */
+const SWIPE_ACTIVATE_DP = 12;
+/** 松手时位移或速度超过阈值才翻页，否则视为未翻页 */
+const SWIPE_DISTANCE_DP = 24;
+const SWIPE_VELOCITY = 250;
 
 /**
- * 将任意纵向滚动容器改造成“整屏吸附翻页”：
- * 每次滑动翻一屏，松手后吸附到整屏边界；以为单位逐页前进/后退。
- * 无论内容多高，落点永远是 0、H、2H …（最后一页对齐内容底部）。
- *
- * 通过 onScrollBeginDrag / onScrollEndDrag / onMomentumScrollEnd 三个
- * 原生滚动回调工作，不依赖 onScroll，因此不会干扰页面已有的滚动动画逻辑。
+ * 计算翻页目标偏移：永远落在 0、H、2H … 、maxOffset 这些整屏边界上。
+ * direction = 1 下一屏，-1 上一屏；已到尽头返回 null。
  */
-export function useScreenPaging(
-  scrollTo: (offset: number, animated: boolean) => void,
-  enabled = true,
-): ScreenPagingHandlers {
-  const scrollToRef = useRef(scrollTo);
-  scrollToRef.current = scrollTo;
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
-  const dragStart = useRef({ offset: 0, page: 0 });
+export function computeFlipTarget(
+  metrics: PagingMetrics,
+  direction: 1 | -1,
+): number | null {
+  const { viewportH, contentH, offset } = metrics;
+  if (viewportH <= 1) return null;
+  const max = Math.max(0, contentH - viewportH);
+  if (max <= 1) return null;
 
-  const onScrollBeginDrag = useCallback((event: ScrollEvent) => {
-    if (!enabledRef.current) return;
-    const { contentOffset, layoutMeasurement } = event.nativeEvent;
-    const pageHeight = layoutMeasurement.height;
-    const page =
-      pageHeight > 0 ? Math.round(contentOffset.y / pageHeight) : 0;
-    dragStart.current = { offset: contentOffset.y, page };
-  }, []);
+  if (direction > 0) {
+    if (offset >= max - 0.5) return null;
+    const next = (Math.floor(offset / viewportH + 1e-3) + 1) * viewportH;
+    const target = Math.min(max, next);
+    return target > offset + 0.5 ? target : null;
+  }
 
-  const onScrollEndDrag = useCallback((event: ScrollEvent) => {
-    if (!enabledRef.current) return;
-    const { contentOffset, layoutMeasurement, contentSize } =
-      event.nativeEvent;
-    const pageHeight = layoutMeasurement.height;
-    if (pageHeight <= 0) return;
-
-    const y = contentOffset.y;
-    const maxOffset = Math.max(0, contentSize.height - pageHeight);
-    const start = dragStart.current;
-    const delta = y - start.offset;
-
-    // 顶部下拉刷新 / 回弹：交给原生下拉刷新处理，不干预。
-    if (y <= 0 && delta <= 0) return;
-
-    const threshold = Math.max(MIN_SWIPE_PX, pageHeight * MIN_SWIPE_RATIO);
-    let target: number;
-    if (Math.abs(delta) < threshold) {
-      // 轻点或轻微拖动：回到拖动开始时所处的整屏边界。
-      target = clampTarget(start.page, pageHeight, maxOffset);
-    } else {
-      const direction = delta > 0 ? 1 : -1;
-      const steps = Math.max(1, Math.round(Math.abs(delta) / pageHeight));
-      target = clampTarget(
-        start.page + direction * steps,
-        pageHeight,
-        maxOffset,
-      );
-    }
-
-    if (Math.abs(target - y) > 0.5) {
-      scrollToRef.current(target, false);
-    }
-  }, []);
-
-  const onMomentumScrollEnd = useCallback((event: ScrollEvent) => {
-    if (!enabledRef.current) return;
-    const { contentOffset, layoutMeasurement, contentSize } =
-      event.nativeEvent;
-    const pageHeight = layoutMeasurement.height;
-    if (pageHeight <= 0) return;
-
-    const y = contentOffset.y;
-    const maxOffset = Math.max(0, contentSize.height - pageHeight);
-    if (y <= 0 || maxOffset <= 0) return;
-
-    const page = Math.round(y / pageHeight);
-    const target = clampTarget(page, pageHeight, maxOffset);
-    if (Math.abs(target - y) > 1) {
-      scrollToRef.current(target, false);
-    }
-  }, []);
-
-  return { onScrollBeginDrag, onScrollEndDrag, onMomentumScrollEnd };
+  if (offset <= 0.5) return null;
+  let target: number;
+  if (offset >= max - 0.5) {
+    // 当前停在内容底部的“最后半屏”，上一屏取最后一个完整倍数边界
+    target = Math.max(0, (Math.ceil(max / viewportH - 1e-3) - 1) * viewportH);
+  } else {
+    target = Math.floor((offset - 0.5) / viewportH) * viewportH;
+  }
+  target = Math.max(0, Math.min(target, max));
+  return target < offset - 0.5 ? target : null;
 }
 
 /**
- * ScrollView 系列（ScrollView / Animated.ScrollView / Reanimated.ScrollView）接入整屏翻页。
+ * 生成“划一下硬切”的手势：纵向滑动超过阈值即触发翻页；
+ * 可选的轻点（tap）在 shouldTapFlip 返回 true 的坐标区域翻下一页。
+ */
+export function usePagingGesture(params: {
+  enabled: boolean;
+  onFlip: (direction: 1 | -1) => void;
+  /** 传入即启用“点一下翻下一页”，返回 true 表示该点按允许翻页 */
+  shouldTapFlip?: (x: number, y: number) => boolean;
+}) {
+  const onFlipRef = useRef(params.onFlip);
+  onFlipRef.current = params.onFlip;
+  const tapCheckRef = useRef(params.shouldTapFlip);
+  tapCheckRef.current = params.shouldTapFlip;
+  const useTap = Boolean(params.shouldTapFlip);
+
+  return useMemo(() => {
+    const pan = Gesture.Pan()
+      .enabled(params.enabled)
+      .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
+      .failOffsetX([-18, 18])
+      .runOnJS(true)
+      .onEnd((event) => {
+        const dy = event.translationY;
+        const vy = event.velocityY;
+        if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
+          onFlipRef.current(1);
+        } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
+          onFlipRef.current(-1);
+        }
+      });
+
+    if (!useTap) return pan;
+
+    const tap = Gesture.Tap()
+      .maxDuration(300)
+      .maxDistance(12)
+      .runOnJS(true)
+      .onEnd((event, success) => {
+        if (!success) return;
+        const check = tapCheckRef.current;
+        if (!check || !check(event.x, event.y)) return;
+        onFlipRef.current(1);
+      });
+
+    return Gesture.Exclusive(pan, tap);
+  }, [params.enabled, useTap]);
+}
+
+export interface ScrollPagingOptions {
+  /** 是否启用“点一下翻下一页” */
+  tapToNext?: boolean;
+  /** 允许点按翻页的纵向区域（相对手势容器坐标，单位 dp）；不传则整块区域都生效 */
+  getTapZone?: () => { top: number; bottom: number } | null;
+}
+
+/**
+ * ScrollView 系列（ScrollView / Animated.ScrollView / Reanimated.ScrollView）的
+ * 硬切整屏翻页：禁用原生跟手滚动，由手势拦截纵向滑动并瞬移一屏（animated: false）。
  */
 export function useScrollViewPaging<
   T extends Pick<ScrollView, 'scrollTo'> = ScrollView,
->(externalRef?: React.RefObject<T | null>) {
+>(externalRef?: React.RefObject<T | null>, options?: ScrollPagingOptions) {
   const internalRef = useRef<T>(null);
   const ref = externalRef ?? internalRef;
-  const handlers = useScreenPaging(
-    useCallback(
-      (offset: number, animated: boolean) => {
-        ref.current?.scrollTo({ y: offset, animated });
-      },
-      [ref],
-    ),
+  const metrics = useRef<PagingMetrics>({
+    viewportH: 0,
+    contentH: 0,
+    offset: 0,
+  });
+
+  const flip = useCallback(
+    (direction: 1 | -1) => {
+      const target = computeFlipTarget(metrics.current, direction);
+      if (target == null) return;
+      metrics.current.offset = target;
+      ref.current?.scrollTo({ y: target, animated: false });
+    },
+    [ref],
   );
-  return { ref, handlers };
+
+  const tapZoneRef = useRef(options?.getTapZone);
+  tapZoneRef.current = options?.getTapZone;
+  const tapToNext = Boolean(options?.tapToNext);
+  const shouldTapFlip = useMemo(
+    () =>
+      tapToNext
+        ? (_x: number, y: number) => {
+            const zone = tapZoneRef.current?.();
+            if (!zone) return true;
+            return y >= zone.top && y <= zone.bottom;
+          }
+        : undefined,
+    [tapToNext],
+  );
+
+  const gesture = usePagingGesture({
+    enabled: true,
+    onFlip: flip,
+    shouldTapFlip,
+  });
+
+  // 同步真实滚动偏移（例如被无障碍服务等外部方式滚动后，下次翻页仍能正确吸附）
+  const syncOffset = useCallback((y: number) => {
+    if (typeof y === 'number' && !Number.isNaN(y)) {
+      metrics.current.offset = Math.max(0, y);
+    }
+  }, []);
+
+  const scrollProps = useMemo(
+    () => ({
+      scrollEnabled: false,
+      scrollEventThrottle: 16,
+      onScroll: (event: {
+        nativeEvent: { contentOffset: { y: number } };
+      }) => {
+        syncOffset(event.nativeEvent.contentOffset.y);
+      },
+      onLayout: (event: LayoutChangeEvent) => {
+        const h = event.nativeEvent.layout.height;
+        metrics.current.viewportH = h;
+        const max = Math.max(0, metrics.current.contentH - h);
+        if (metrics.current.offset > max) metrics.current.offset = max;
+      },
+      onContentSizeChange: (_w: number, h: number) => {
+        metrics.current.contentH = h;
+        const max = Math.max(0, h - metrics.current.viewportH);
+        if (metrics.current.offset > max) metrics.current.offset = max;
+      },
+    }),
+    [],
+  );
+
+  return { ref, gesture, scrollProps, flip, syncOffset };
 }

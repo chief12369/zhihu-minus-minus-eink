@@ -3,7 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BlurView } from 'expo-blur';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { recordReadHistory } from '@/api/zhihu/history';
 import { followMember, unfollowMember } from '@/api/zhihu/member';
@@ -21,14 +27,22 @@ import Colors from '@/constants/Colors';
 import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { PagedContainer } from '@/components/PagedContainer';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuPin, ZhihuPinPoll } from '@/types/zhihu';
 import { formatDateTime } from '@/utils/date';
 
 export default function PinDetailScreen() {
   const colorScheme = useColorScheme();
-  const { ref: pagingScrollRef, handlers: pagingHandlers } =
-    useScrollViewPaging<ScrollView>();
+  const { height: windowHeight } = useWindowDimensions();
+  const {
+    ref: pagingScrollRef,
+    gesture: pagingGesture,
+    scrollProps: pagingScrollProps,
+  } = useScrollViewPaging<ScrollView>(undefined, {
+    tapToNext: true,
+    getTapZone: () => ({ top: 84, bottom: windowHeight - 116 }),
+  });
   const { id } = useLocalSearchParams();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -188,9 +202,10 @@ export default function PinDetailScreen() {
         }
       />
 
+      <PagedContainer gesture={pagingGesture}>
       <ScrollView
         ref={pagingScrollRef}
-        {...pagingHandlers}
+        {...pagingScrollProps}
         className="flex-1"
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: 100 + insets.bottom }}
@@ -268,6 +283,7 @@ export default function PinDetailScreen() {
           </Text>
         </View>
       </ScrollView>
+      </PagedContainer>
 
       {/* 底部交互栏 */}
       <View

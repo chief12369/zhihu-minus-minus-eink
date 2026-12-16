@@ -1,7 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { Image, ScrollView, StyleSheet } from 'react-native';
+import {
+  Image,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FeedItem } from '@/api/zhihu';
@@ -12,14 +17,22 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { ZhihuContent } from '@/features/rich-content';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { PagedContainer } from '@/components/PagedContainer';
 
 export default function GuestDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const params = useLocalSearchParams();
-  const { ref: pagingScrollRef, handlers: pagingHandlers } =
-    useScrollViewPaging<ScrollView>();
+  const { height: windowHeight } = useWindowDimensions();
+  const {
+    ref: pagingScrollRef,
+    gesture: pagingGesture,
+    scrollProps: pagingScrollProps,
+  } = useScrollViewPaging<ScrollView>(undefined, {
+    tapToNext: true,
+    getTapZone: () => ({ top: 84, bottom: windowHeight - 116 }),
+  });
 
   const textColor = Colors[colorScheme].text;
   const secondaryTextColor = Colors[colorScheme].textSecondary;
@@ -136,9 +149,10 @@ export default function GuestDetailScreen() {
         </View>
       </View>
 
+      <PagedContainer gesture={pagingGesture}>
       <ScrollView
         ref={pagingScrollRef}
-        {...pagingHandlers}
+        {...pagingScrollProps}
         className="flex-1"
         contentContainerStyle={{
           paddingBottom: insets.bottom + 40,
@@ -378,6 +392,7 @@ export default function GuestDetailScreen() {
           </BouncyButton>
         </Animated.View>
       </ScrollView>
+      </PagedContainer>
     </View>
   );
 }

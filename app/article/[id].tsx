@@ -9,6 +9,7 @@ import {
   Image,
   type ScrollView,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getArticle, getDailyDetail } from '@/api/zhihu';
@@ -34,6 +35,7 @@ import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { PagedContainer } from '@/components/PagedContainer';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ZhihuArticle } from '@/types/zhihu';
@@ -56,8 +58,16 @@ export default function ArticleDetail() {
   const [isLiked, setIsLiked] = useState(false); // Local liked menu state (optional)
 
   const scrollY = useRef(new Animated.Value(0)).current;
-  const { ref: pagingScrollRef, handlers: pagingHandlers } =
-    useScrollViewPaging<ScrollView>();
+  const { height: windowHeight } = useWindowDimensions();
+  const {
+    ref: pagingScrollRef,
+    gesture: pagingGesture,
+    scrollProps: pagingScrollProps,
+    syncOffset: syncPagingOffset,
+  } = useScrollViewPaging<ScrollView>(undefined, {
+    tapToNext: true,
+    getTapZone: () => ({ top: 84, bottom: windowHeight - 116 }),
+  });
 
   // 1. 获取日报详情
   const {
@@ -317,9 +327,10 @@ export default function ArticleDetail() {
         </BouncyButton>
       </View>
 
+      <PagedContainer gesture={pagingGesture}>
       <Animated.ScrollView
         ref={pagingScrollRef}
-        {...pagingHandlers}
+        {...pagingScrollProps}
         className="flex-1"
         style={{
           backgroundColor: isDark
@@ -329,7 +340,11 @@ export default function ArticleDetail() {
         scrollEventThrottle={16}
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { y: scrollY } } }],
-          { useNativeDriver: true },
+          {
+            useNativeDriver: true,
+            listener: (e: any) =>
+              syncPagingOffset(e?.nativeEvent?.contentOffset?.y),
+          },
         )}
         contentContainerStyle={{
           paddingTop: isDaily ? 0 : insets.top + 60,
@@ -494,6 +509,7 @@ export default function ArticleDetail() {
           </View>
         )}
       </Animated.ScrollView>
+      </PagedContainer>
 
       {/* Floating Footer Actions for Standard Articles */}
       {!isDaily && (

@@ -8,6 +8,7 @@ import {
   Alert,
   type ScrollView as NativeScrollView,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import Reanimated, {
   interpolate,
@@ -34,6 +35,7 @@ import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useScrollHeaderAnim } from '@/hooks/useScrollAnimation';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { PagedContainer } from '@/components/PagedContainer';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { formatDate } from '@/utils/date';
 
@@ -62,11 +64,22 @@ export const AnswerDetailView = ({
   const backgroundColor = Colors[colorScheme].background;
   const _textColor = Colors[colorScheme].text;
 
-  const { ref: scrollViewRef, handlers: pagingHandlers } =
-    useScrollViewPaging<NativeScrollView>();
+  const { height: windowHeight } = useWindowDimensions();
+  const {
+    ref: scrollViewRef,
+    gesture: pagingGesture,
+    scrollProps: pagingScrollProps,
+    syncOffset: syncPagingOffset,
+  } = useScrollViewPaging<NativeScrollView>(undefined, {
+    tapToNext: true,
+    getTapZone: () => ({ top: 84, bottom: windowHeight - 116 }),
+  });
   const { headerVisible, handleScroll } = useScrollHeaderAnim(
     300,
-    onScroll,
+    (y: number) => {
+      syncPagingOffset(y);
+      onScroll?.(y);
+    },
     100,
     scrollY,
   );
@@ -277,9 +290,10 @@ export const AnswerDetailView = ({
         </View>
       </Reanimated.View>
 
+      <PagedContainer gesture={pagingGesture}>
       <Reanimated.ScrollView
         ref={scrollViewRef}
-        {...pagingHandlers}
+        {...pagingScrollProps}
         className="flex-1"
         style={{
           backgroundColor:
@@ -415,6 +429,7 @@ export const AnswerDetailView = ({
           </View>
         )}
       </Reanimated.ScrollView>
+      </PagedContainer>
 
       {/* Footer Actions */}
       <View
