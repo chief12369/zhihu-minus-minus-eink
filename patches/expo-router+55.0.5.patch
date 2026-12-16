@@ -1,9 +1,44 @@
 diff --git a/node_modules/expo-router/build/global-state/routing.js b/node_modules/expo-router/build/global-state/routing.js
-index 1111111..2222222 100644
+index 987e254..377d1e8 100644
 --- a/node_modules/expo-router/build/global-state/routing.js
 +++ b/node_modules/expo-router/build/global-state/routing.js
-@@ -76,10 +76,13 @@ exports.routingQueue = {
-     snapshot() {
+@@ -64,6 +64,35 @@ function assertIsReady() {
+         throw new Error('Attempted to navigate before mounting the Root Layout component. Ensure the Root Layout component is rendering a Slot, or other navigator on the first render.');
+     }
+ }
++// 兜底：少数情况下 React 19 生产构建收不到外部 store 通知（或通知被并发渲染吞掉），
++// router.push 会滞留在队列里永不执行——表现为点「展开全文」毫无反应，但其他交互正常。
++// 这里加一个延迟自驱动：若一小段时间后队列仍未被 React 消费，就直接用 navigationRef 派发。
++const ROUTING_FALLBACK_DELAY_MS = 120;
++let routingFallbackTimer = null;
++function scheduleRoutingFallbackDrain() {
++    if (routingFallbackTimer != null) {
++        return;
++    }
++    routingFallbackTimer = setTimeout(() => {
++        routingFallbackTimer = null;
++        const routingQueue = exports.routingQueue;
++        if (!routingQueue.queue || routingQueue.queue.length === 0) {
++            return;
++        }
++        try {
++            const navigationRef = router_store_1.store.navigationRef;
++            if (navigationRef &&
++                typeof navigationRef.dispatch === 'function' &&
++                (!navigationRef.isReady || navigationRef.isReady())) {
++                routingQueue.run({ current: navigationRef.current || navigationRef });
++            }
++        }
++        catch (error) {
++            console.warn('[router] fallback drain failed', error);
++            scheduleRoutingFallbackDrain();
++        }
++    }, ROUTING_FALLBACK_DELAY_MS);
++}
+ exports.routingQueue = {
+     queue: [],
+     subscribers: new Set(),
+@@ -77,18 +106,27 @@ exports.routingQueue = {
          return exports.routingQueue.queue;
      },
      add(action) {
@@ -15,5 +50,36 @@ index 1111111..2222222 100644
          for (const callback of exports.routingQueue.subscribers) {
              callback();
          }
++        scheduleRoutingFallbackDrain();
      },
      run(ref) {
+         // Reset the identity of the queue.
+         const events = exports.routingQueue.queue;
+         exports.routingQueue.queue = [];
++        const pending = [];
+         let action;
+         while ((action = events.shift())) {
+-            if (ref.current) {
++            if (!ref.current) {
++                pending.push(action);
++                continue;
++            }
++            try {
+                 if (action.type === 'ROUTER_LINK') {
+                     const { payload: { href, options }, } = action;
+                     action = getNavigateAction(href, options, options.event, options.withAnchor, options.dangerouslySingular, !!options.__internal__PreviewKey);
+@@ -100,6 +138,14 @@ exports.routingQueue = {
+                     ref.current.dispatch(action);
+                 }
+             }
++            catch (error) {
++                console.warn('[router] navigation action failed', error);
++            }
++        }
++        if (pending.length > 0) {
++            // 导航容器还没准备好，动作放回队列等下一次执行，避免直接丢弃
++            exports.routingQueue.queue = [...pending, ...exports.routingQueue.queue];
++            scheduleRoutingFallbackDrain();
+         }
+     },
+ };
