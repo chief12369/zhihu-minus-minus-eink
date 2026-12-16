@@ -3,7 +3,6 @@ import {
   type SharedValue,
   useAnimatedScrollHandler,
   useSharedValue,
-  withTiming,
 } from 'react-native-reanimated';
 
 export function useScrollHeaderAnim(
@@ -29,14 +28,15 @@ export function useScrollHeaderAnim(
         if (currentY > threshold) {
           if (diff < -15 && !isHeaderShown.value) {
             isHeaderShown.value = true;
-            headerVisible.value = withTiming(1, { duration: 250 });
+            // 直接切到显示：避免墨水屏上正文先出现、标题延迟淡入
+            headerVisible.value = 1;
           } else if (diff > 5 && isHeaderShown.value) {
             isHeaderShown.value = false;
-            headerVisible.value = withTiming(0, { duration: 200 });
+            headerVisible.value = 0;
           }
         } else if (currentY <= 100 && isHeaderShown.value) {
           isHeaderShown.value = false;
-          headerVisible.value = withTiming(0, { duration: 200 });
+          headerVisible.value = 0;
         }
 
         lastScrollY.value = currentY;

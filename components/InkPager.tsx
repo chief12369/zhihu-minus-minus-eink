@@ -279,6 +279,18 @@ function InkPagerInner<T>(
             { right: 0, width: '32%', bottom: tapZoneBottomInset },
           ]}
         />
+        {/* 底部「展开全文」大按钮点按区：铺在书页页脚之上，保证点击稳定 */}
+        {onCenterPress ? (
+          <Pressable
+            accessibilityLabel="展开全文"
+            accessibilityRole="button"
+            onPress={() => onCenterPress(indexRef.current)}
+            style={[
+              styles.expandZone,
+              { bottom: tapZoneBottomInset + 2 },
+            ]}
+          />
+        ) : null}
 
         {isRefreshing ? (
           <View pointerEvents="none" style={styles.refreshBadgeWrap}>
@@ -312,6 +324,14 @@ const styles = StyleSheet.create({
     top: 0,
     backgroundColor: 'transparent',
     zIndex: 10,
+  },
+  expandZone: {
+    position: 'absolute',
+    left: 22,
+    right: 22,
+    height: 68,
+    backgroundColor: 'transparent',
+    zIndex: 30,
   },
   refreshBadgeWrap: {
     position: 'absolute',

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import {
   Dimensions,
   type LayoutChangeEvent,
+  PixelRatio,
   type ScrollView,
 } from 'react-native';
 import {
@@ -19,15 +20,19 @@ export interface PagingMetrics {
   offset: number;
 }
 
-/** 手势至少移动多少逻辑像素才视为滑动翻页 */
-const SWIPE_ACTIVATE_DP = 12;
+/** 手势至少移动多少逻辑像素才视为滑动翻页（放宽一点，避免轻点时的抖动被误判为滑动而吞掉点击） */
+const SWIPE_ACTIVATE_DP = 20;
 /** 松手时位移或速度超过阈值才翻页，否则视为未翻页 */
-const SWIPE_DISTANCE_DP = 24;
+const SWIPE_DISTANCE_DP = 26;
 const SWIPE_VELOCITY = 250;
 /** 左右滑动（如回答页切换下一个回答）的激活 / 生效阈值 */
-const HSWIPE_ACTIVATE_DP = 14;
-const HSWIPE_DISTANCE_DP = 30;
+const HSWIPE_ACTIVATE_DP = 20;
+const HSWIPE_DISTANCE_DP = 32;
 const HSWIPE_VELOCITY = 300;
+/** 正文重叠翻页：每行参考行高（dp，未含系统字体缩放） */
+const OVERLAP_LINE_HEIGHT_DP = 28;
+/** 默认保留的重叠行数（上一屏最后 N 行 = 下一屏前 N 行） */
+const DEFAULT_OVERLAP_LINES = 3;
 
 /**
  * 计算翻页目标偏移：永远落在 0、H、2H … 、maxOffset 这些整屏边界上。
@@ -116,7 +121,7 @@ export function usePagingGesture(params: {
       pan = Gesture.Pan()
         .enabled(params.enabled)
         .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
-        .failOffsetX([-18, 18])
+        .failOffsetX([-24, 24])
         .runOnJS(true)
         .onEnd((event) => {
           const dy = event.translationY;
@@ -157,6 +162,11 @@ export interface ScrollPagingOptions {
   tapPrevLeftRatio?: number;
   /** 左右滑动回调：左滑传 1 / 右滑传 -1（例如回答页切换回答） */
   onHorizontalFlip?: (direction: 1 | -1) => void;
+  /**
+   * 正文重叠翻页：翻下一页时保留上一屏底部 N 行在下一屏顶部（默认 3 行）。
+   * 首页（偏移 0）与最后一屏仍完整对齐显示；传 0 关闭重叠。
+   */
+  overlapLines?: number;
 }
 
 /**
@@ -174,10 +184,39 @@ export function useScrollViewPaging<
     offset: 0,
   });
 
+  const overlapLinesRef = useRef(options?.overlapLines ?? DEFAULT_OVERLAP_LINES);
+  overlapLinesRef.current = options?.overlapLines ?? DEFAULT_OVERLAP_LINES;
+
   const flip = useCallback(
     (direction: 1 | -1) => {
-      const target = computeFlipTarget(metrics.current, direction);
-      if (target == null) return;
+      const { viewportH, contentH, offset } = metrics.current;
+      if (viewportH <= 1) return;
+      const max = Math.max(0, contentH - viewportH);
+      if (max <= 1) return;
+      const fontScale = PixelRatio.getFontScale() || 1;
+      const overlapLines = Math.max(0, overlapLinesRef.current);
+      const overlap = Math.min(
+        overlapLines * OVERLAP_LINE_HEIGHT_DP * fontScale,
+        viewportH * 0.45,
+      );
+      const step = Math.max(1, viewportH - overlap);
+      let target: number;
+      if (direction > 0) {
+        // 下一页：向前 step（= 一屏 - 3 行）；不足一屏时直接对到内容底部完整显示
+        if (offset >= max - 0.5) return;
+        const next = (Math.floor(offset / step + 1e-3) + 1) * step;
+        target = Math.min(max, next);
+        if (target <= offset + 0.5) return;
+      } else {
+        // 上一页：回退一个 step；从末尾页回到它前面那个整屏网格，到 0 即完整首屏
+        if (offset <= 0.5) return;
+        const prev =
+          offset >= max - 0.5
+            ? Math.floor((max - 0.5) / step) * step
+            : Math.floor((offset - 0.5) / step) * step;
+        target = Math.max(0, prev);
+        if (target >= offset - 0.5) return;
+      }
       metrics.current.offset = target;
       ref.current?.scrollTo({ y: target, animated: false });
     },

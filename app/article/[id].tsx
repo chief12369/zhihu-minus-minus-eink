@@ -35,6 +35,7 @@ import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { usePagingTextSelection } from '@/hooks/usePagingTextSelection';
 import { PagedContainer } from '@/components/PagedContainer';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -59,6 +60,8 @@ export default function ArticleDetail() {
 
   const scrollY = useRef(new Animated.Value(0)).current;
   const { height: windowHeight } = useWindowDimensions();
+  const { selectable: textSelectable, touchCaptureHandlers } =
+    usePagingTextSelection();
   const {
     ref: pagingScrollRef,
     gesture: pagingGesture,
@@ -331,6 +334,7 @@ export default function ArticleDetail() {
       <Animated.ScrollView
         ref={pagingScrollRef}
         {...pagingScrollProps}
+        {...touchCaptureHandlers}
         className="flex-1"
         style={{
           backgroundColor: isDark
@@ -433,6 +437,7 @@ export default function ArticleDetail() {
             content={isDaily ? data.body : data.content}
             objectId={id as string}
             type="article"
+            selectable={textSelectable}
           />
         </View>
 

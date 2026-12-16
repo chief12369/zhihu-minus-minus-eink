@@ -17,6 +17,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { ZhihuContent } from '@/features/rich-content';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { usePagingTextSelection } from '@/hooks/usePagingTextSelection';
 import { PagedContainer } from '@/components/PagedContainer';
 
 export default function GuestDetailScreen() {
@@ -25,6 +26,8 @@ export default function GuestDetailScreen() {
   const colorScheme = useColorScheme();
   const params = useLocalSearchParams();
   const { height: windowHeight } = useWindowDimensions();
+  const { selectable: textSelectable, touchCaptureHandlers } =
+    usePagingTextSelection();
   const {
     ref: pagingScrollRef,
     gesture: pagingGesture,
@@ -153,6 +156,7 @@ export default function GuestDetailScreen() {
       <ScrollView
         ref={pagingScrollRef}
         {...pagingScrollProps}
+        {...touchCaptureHandlers}
         className="flex-1"
         contentContainerStyle={{
           paddingBottom: insets.bottom + 40,
@@ -296,6 +300,7 @@ export default function GuestDetailScreen() {
                 objectId={item.id}
                 type={isArticle ? 'article' : isPin ? 'pin' : 'answer'}
                 useNative={true}
+                selectable={textSelectable}
               />
             ) : (
               <Text

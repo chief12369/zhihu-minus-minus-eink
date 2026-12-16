@@ -35,6 +35,7 @@ import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
 import { useScrollHeaderAnim } from '@/hooks/useScrollAnimation';
 import { useScrollViewPaging } from '@/hooks/useScreenPaging';
+import { usePagingTextSelection } from '@/hooks/usePagingTextSelection';
 import { PagedContainer } from '@/components/PagedContainer';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { formatDate } from '@/utils/date';
@@ -68,6 +69,8 @@ export const AnswerDetailView = ({
   const _textColor = Colors[colorScheme].text;
 
   const { height: windowHeight } = useWindowDimensions();
+  const { selectable: textSelectable, touchCaptureHandlers } =
+    usePagingTextSelection();
   const {
     ref: scrollViewRef,
     gesture: pagingGesture,
@@ -298,6 +301,7 @@ export const AnswerDetailView = ({
       <Reanimated.ScrollView
         ref={scrollViewRef}
         {...pagingScrollProps}
+        {...touchCaptureHandlers}
         className="flex-1"
         style={{
           backgroundColor:
@@ -398,6 +402,7 @@ export const AnswerDetailView = ({
               linkCardInfo={answer?.link_card_info}
               objectId={id}
               type="answer"
+              selectable={textSelectable}
               onRefresh={refetch}
             />
             {/* Meta info */}
