@@ -1,0 +1,19 @@
+diff --git a/node_modules/expo-router/build/global-state/routing.js b/node_modules/expo-router/build/global-state/routing.js
+index 1111111..2222222 100644
+--- a/node_modules/expo-router/build/global-state/routing.js
++++ b/node_modules/expo-router/build/global-state/routing.js
+@@ -76,10 +76,13 @@ exports.routingQueue = {
+     snapshot() {
+         return exports.routingQueue.queue;
+     },
+     add(action) {
+-        exports.routingQueue.queue.push(action);
++        // 不可变更新：useSyncExternalStore 用 Object.is 比较快照，原地 push
++        // 会保持同一个数组引用，React 19 生产构建可能收不到更新，
++        // 导航动作滞留队列不执行（表现为点「展开全文」没反应）。
++        exports.routingQueue.queue = [...exports.routingQueue.queue, action];
+         for (const callback of exports.routingQueue.subscribers) {
+             callback();
+         }
+     },
+     run(ref) {
