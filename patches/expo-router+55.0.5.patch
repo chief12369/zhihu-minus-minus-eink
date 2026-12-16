@@ -1,14 +1,14 @@
 diff --git a/node_modules/expo-router/build/global-state/routing.js b/node_modules/expo-router/build/global-state/routing.js
-index 987e254..377d1e8 100644
+index 987e254..308f742 100644
 --- a/node_modules/expo-router/build/global-state/routing.js
 +++ b/node_modules/expo-router/build/global-state/routing.js
-@@ -64,6 +64,35 @@ function assertIsReady() {
+@@ -64,6 +64,91 @@ function assertIsReady() {
          throw new Error('Attempted to navigate before mounting the Root Layout component. Ensure the Root Layout component is rendering a Slot, or other navigator on the first render.');
      }
  }
-+// 兜底：少数情况下 React 19 生产构建收不到外部 store 通知（或通知被并发渲染吞掉），
-+// router.push 会滞留在队列里永不执行——表现为点「展开全文」毫无反应，但其他交互正常。
-+// 这里加一个延迟自驱动：若一小段时间后队列仍未被 React 消费，就直接用 navigationRef 派发。
++// 兜底 1：少数情况下 React 19 生产构建收不到外部 store 通知（或通知被并发渲染吞掉），
++// router.push 会滞留在队列里永不执行——表现为点击跳转毫无反应，但其他交互正常。
++// 队列入队后如果 120ms 内仍未被 React 消费，就直接用 navigationRef 派发。
 +const ROUTING_FALLBACK_DELAY_MS = 120;
 +let routingFallbackTimer = null;
 +function scheduleRoutingFallbackDrain() {
@@ -35,22 +35,79 @@ index 987e254..377d1e8 100644
 +        }
 +    }, ROUTING_FALLBACK_DELAY_MS);
 +}
++// 兜底 2（看门狗）：路由动作已入队并派发，但 750ms 后当前焦点页面仍未变化，
++// 说明这次跳转被失效的导航容器/旧订阅吞掉或目标状态对不上。
++// 此时绕过队列，直接按目标 href 生成导航状态并 resetRoot，保证点击一定有反应。
++const ROUTING_WATCHDOG_MS = 750;
++function scheduleLinkWatchdog(action) {
++    try {
++        if (!action || action.type !== 'ROUTER_LINK' || !action.payload) {
++            return;
++        }
++        const navStore = router_store_1.store;
++        const navigationRef = navStore.navigationRef;
++        if (!navigationRef || typeof navigationRef.getCurrentRoute !== 'function') {
++            return;
++        }
++        const before = navigationRef.getCurrentRoute();
++        const beforeKey = before ? before.key : null;
++        setTimeout(() => {
++            try {
++                const current = navigationRef.getCurrentRoute();
++                const currentKey = current ? current.key : null;
++                if (currentKey !== beforeKey) {
++                    return;
++                }
++                const options = action.payload.options || {};
++                let href = action.payload.href;
++                if (typeof href !== 'string' || href === '..' || href === '../') {
++                    return;
++                }
++                const store = router_store_1.store;
++                if (typeof store.getRouteInfo === 'function') {
++                    href = (0, href_1.resolveHrefStringWithSegments)(href, store.getRouteInfo(), options);
++                }
++                href = (0, getRoutesRedirects_1.applyRedirects)(href, store.redirects) ?? undefined;
++                if (!href) {
++                    return;
++                }
++                const linking = store.linking;
++                if (!linking || typeof linking.getStateFromPath !== 'function') {
++                    return;
++                }
++                const state = linking.getStateFromPath(href, linking.config);
++                if (!state) {
++                    return;
++                }
++                if (typeof navigationRef.resetRoot === 'function') {
++                    navigationRef.resetRoot(state);
++                }
++                else if (navigationRef.current && typeof navigationRef.current.resetRoot === 'function') {
++                    navigationRef.current.resetRoot(state);
++                }
++            }
++            catch (error) { }
++        }, ROUTING_WATCHDOG_MS);
++    }
++    catch (error) { }
++}
  exports.routingQueue = {
      queue: [],
      subscribers: new Set(),
-@@ -77,18 +106,27 @@ exports.routingQueue = {
+@@ -77,18 +162,28 @@ exports.routingQueue = {
          return exports.routingQueue.queue;
      },
      add(action) {
 -        exports.routingQueue.queue.push(action);
 +        // 不可变更新：useSyncExternalStore 用 Object.is 比较快照，原地 push
 +        // 会保持同一个数组引用，React 19 生产构建可能收不到更新，
-+        // 导航动作滞留队列不执行（表现为点「展开全文」没反应）。
++        // 导航动作滞留队列不执行（表现为点击无反应）。
 +        exports.routingQueue.queue = [...exports.routingQueue.queue, action];
          for (const callback of exports.routingQueue.subscribers) {
              callback();
          }
 +        scheduleRoutingFallbackDrain();
++        scheduleLinkWatchdog(action);
      },
      run(ref) {
          // Reset the identity of the queue.
@@ -68,7 +125,7 @@ index 987e254..377d1e8 100644
                  if (action.type === 'ROUTER_LINK') {
                      const { payload: { href, options }, } = action;
                      action = getNavigateAction(href, options, options.event, options.withAnchor, options.dangerouslySingular, !!options.__internal__PreviewKey);
-@@ -100,6 +138,14 @@ exports.routingQueue = {
+@@ -100,6 +195,14 @@ exports.routingQueue = {
                      ref.current.dispatch(action);
                  }
              }

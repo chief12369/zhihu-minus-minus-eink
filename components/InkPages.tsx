@@ -267,6 +267,8 @@ interface FeedInkPageProps {
   topPadding: number;
   bottomPadding: number;
   onCollapsedPress?: (group: CollapsedGroup) => void;
+  /** 外部接管「展开全文」打开（例如内嵌阅读，不走 router.push） */
+  onOpenDetail?: () => void;
 }
 
 const TYPE_LABEL: Record<FeedItem['type'], string> = {
@@ -283,6 +285,7 @@ export function FeedInkPage({
   topPadding,
   bottomPadding,
   onCollapsedPress,
+  onOpenDetail,
 }: FeedInkPageProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -332,7 +335,9 @@ export function FeedInkPage({
         title={item.title}
         body={body}
         footerLabel="展开全文 ▾"
-        onFooterPress={() => openHotItemDetail(router, item, cookies)}
+        onFooterPress={() =>
+          onOpenDetail ? onOpenDetail() : openHotItemDetail(router, item, cookies)
+        }
       />
     );
   }
@@ -358,7 +363,9 @@ export function FeedInkPage({
       body={body}
       footerLabel="展开全文 ▾"
       onFooterPress={() =>
-        openFeedItemDetail(router, item, { tab, cookies, body })
+        onOpenDetail
+          ? onOpenDetail()
+          : openFeedItemDetail(router, item, { tab, cookies, body })
       }
     />
   );

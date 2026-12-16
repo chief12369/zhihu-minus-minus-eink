@@ -39,6 +39,9 @@ interface AnswerDetailViewProps {
   isFocused?: boolean;
   /** 左右滑动切换回答：左滑传 1，右滑传 -1 */
   onSwitchAnswer?: (direction: 1 | -1) => void;
+  /** 内嵌阅读：第一页再往前 / 最后一页再往后 */
+  onExitPrev?: () => void;
+  onExitNext?: () => void;
 }
 
 export const AnswerDetailView = ({
@@ -48,6 +51,8 @@ export const AnswerDetailView = ({
   scrollY,
   isFocused = false,
   onSwitchAnswer,
+  onExitPrev,
+  onExitNext,
 }: AnswerDetailViewProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -340,6 +345,8 @@ export const AnswerDetailView = ({
             leading={[authorRow]}
             trailing={[metaRow]}
             onSwitchAnswer={onSwitchAnswer}
+            onExitPrev={onExitPrev}
+            onExitNext={onExitNext}
           />
         )}
       </View>

@@ -127,6 +127,9 @@ export interface PagedZhihuReaderProps {
   /** 页尾附加块（发布时间 / 专栏卡片等） */
   trailing?: React.ReactNode[];
   onSwitchAnswer?: (direction: 1 | -1) => void;
+  /** 到第一页再往前 / 最后一页再往后时的回调（内嵌阅读时用于返回/进入下一条） */
+  onExitPrev?: () => void;
+  onExitNext?: () => void;
   onPageChange?: (index: number, total: number) => void;
   /** 是否允许选字（默认关闭，避免点按翻页时误触发选词高亮） */
   selectable?: boolean;
@@ -147,6 +150,8 @@ export function PagedZhihuReader({
   leading,
   trailing,
   onSwitchAnswer,
+  onExitPrev,
+  onExitNext,
   onPageChange,
   selectable = false,
 }: PagedZhihuReaderProps) {
@@ -610,10 +615,21 @@ export function PagedZhihuReader({
 
   const totalRef = useRef(0);
   totalRef.current = pages.length;
+  const onExitPrevRef = useRef(onExitPrev);
+  onExitPrevRef.current = onExitPrev;
+  const onExitNextRef = useRef(onExitNext);
+  onExitNextRef.current = onExitNext;
 
   const flip = useCallback((direction: 1 | -1) => {
     const next = indexRef.current + direction;
-    if (next < 0 || next >= totalRef.current) return;
+    if (next < 0) {
+      onExitPrevRef.current?.();
+      return;
+    }
+    if (next >= totalRef.current) {
+      onExitNextRef.current?.();
+      return;
+    }
     indexRef.current = next;
     setIndex(next);
   }, []);

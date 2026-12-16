@@ -21,6 +21,8 @@ export interface InkPagerHandle {
   scrollToTop: () => void;
   /** 当前页码 */
   getIndex: () => number;
+  /** 按方向翻一页（1 下一页 / -1 上一页） */
+  flip: (direction: 1 | -1) => void;
 }
 
 export interface InkPagerRenderInfo {
@@ -201,8 +203,9 @@ function InkPagerInner<T>(
         }
       },
       getIndex: () => indexRef.current,
+      flip: (direction: 1 | -1) => requestFlip(direction),
     }),
-    [clearPending],
+    [clearPending, requestFlip],
   );
 
   const gesture = usePagingGesture({
@@ -256,7 +259,7 @@ function InkPagerInner<T>(
           onPress={() => requestFlip(-1)}
           style={[
             styles.tapZone,
-            { left: 0, width: '32%', bottom: tapZoneBottomInset },
+            { left: 0, width: '26%', bottom: tapZoneBottomInset },
           ]}
         />
         {/* 中间 36%：打开当前内容 */}
@@ -266,7 +269,7 @@ function InkPagerInner<T>(
             onPress={() => onCenterPress(indexRef.current)}
             style={[
               styles.tapZone,
-              { left: '32%', right: '32%', bottom: tapZoneBottomInset },
+              { left: '26%', right: '26%', bottom: tapZoneBottomInset },
             ]}
           />
         ) : null}
@@ -276,7 +279,7 @@ function InkPagerInner<T>(
           onPress={() => requestFlip(1)}
           style={[
             styles.tapZone,
-            { right: 0, width: '32%', bottom: tapZoneBottomInset },
+            { right: 0, width: '26%', bottom: tapZoneBottomInset },
           ]}
         />
         {/* 底部「展开全文」大按钮点按区：铺在书页页脚之上，保证点击稳定 */}
@@ -291,7 +294,6 @@ function InkPagerInner<T>(
             ]}
           />
         ) : null}
-
         {isRefreshing ? (
           <View pointerEvents="none" style={styles.refreshBadgeWrap}>
             <View style={styles.refreshBadge}>
@@ -327,9 +329,9 @@ const styles = StyleSheet.create({
   },
   expandZone: {
     position: 'absolute',
-    left: 22,
-    right: 22,
-    height: 68,
+    left: 12,
+    right: 12,
+    height: 76,
     backgroundColor: 'transparent',
     zIndex: 30,
   },

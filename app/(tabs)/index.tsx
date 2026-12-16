@@ -53,6 +53,11 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { DailyList } from '@/components/DailyList';
 import { FeedCard } from '@/components/FeedCard';
 import { HotCard, type HotItem } from '@/components/HotCard';
+import {
+  InlineDetailOverlay,
+  type InlineAnswerTarget,
+  prefetchInlineAnswer,
+} from '@/components/InlineDetailOverlay';
 import { InkPager, type InkPagerHandle } from '@/components/InkPager';
 import {
   extractFeedBody,
@@ -134,6 +139,7 @@ function isTabType(value: string): value is TabType {
 interface TabListHandle {
   scrollToOffset: (args: { offset: number; animated?: boolean }) => void;
   refresh?: () => void;
+  flipPage?: (direction: 1 | -1) => void;
 }
 
 interface FeedListHandle extends TabListHandle {
@@ -260,6 +266,26 @@ export default function HomeScreen() {
 
   const [scrolledTabs, setScrolledTabs] = useState<Record<number, boolean>>({});
   const listRefs = useRef<Array<TabListHandle | null>>([]);
+  const queryClient = useQueryClient();
+  const [inlineDetailTarget, setInlineDetailTarget] =
+    useState<InlineAnswerTarget | null>(null);
+
+  const handleOpenAnswerInline = useCallback(
+    (target: InlineAnswerTarget) => {
+      prefetchInlineAnswer(queryClient, target.id);
+      setInlineDetailTarget(target);
+    },
+    [queryClient],
+  );
+
+  const handleCloseInlineDetail = useCallback(() => {
+    setInlineDetailTarget(null);
+  }, []);
+
+  const handleInlineExitNext = useCallback(() => {
+    setInlineDetailTarget(null);
+    listRefs.current[currentPage]?.flipPage?.(1);
+  }, [currentPage]);
 
   const showChrome = useCallback(() => {
     topNavOffset.value = 0;
@@ -473,6 +499,7 @@ export default function HomeScreen() {
                   }}
                   tab={tab as FeedTabType}
                   isActive={isFocused && currentPage === idx}
+                  onOpenAnswerInline={handleOpenAnswerInline}
                   insets={insets}
                   guestCookieReady={guestCookieReady}
                   topNavOffset={topNavOffset}
@@ -715,6 +742,13 @@ export default function HomeScreen() {
           />
         </View>
       )}
+      {inlineDetailTarget ? (
+        <InlineDetailOverlay
+          target={inlineDetailTarget}
+          onClose={handleCloseInlineDetail}
+          onExitNext={handleInlineExitNext}
+        />
+      ) : null}
     </View>
   );
 }
@@ -823,6 +857,7 @@ const FeedList = React.forwardRef<
     bottomHideDistance: number;
     onScrolledChange?: (scrolled: boolean) => void;
     onRefreshStateChange?: (isRefreshing: boolean) => void;
+    onOpenAnswerInline?: (target: InlineAnswerTarget) => void;
   }
 >(
   (
@@ -837,6 +872,7 @@ const FeedList = React.forwardRef<
       bottomHideDistance,
       onScrolledChange,
       onRefreshStateChange,
+      onOpenAnswerInline,
     },
     ref,
   ) => {
@@ -1301,6 +1337,7 @@ const FeedList = React.forwardRef<
         if (args.offset <= 0.5) pagerRef.current?.scrollToTop();
       },
       refresh: handleRefresh,
+      flipPage: (direction: 1 | -1) => pagerRef.current?.flip(direction),
     }));
 
     const pageTopPadding = insets.top + TOP_NAV_HEIGHT + 12;
@@ -1314,6 +1351,36 @@ const FeedList = React.forwardRef<
       return `feed-${key || index}`;
     };
 
+    const openFeedModel = (model: InkFeedModel) => {
+      if (model.kind === 'collapsed') {
+        toggleCollapsed(model.group.groupKey);
+        return;
+      }
+      if (model.kind === 'hot') {
+        openHotItemDetail(router, model.item, cookies);
+        return;
+      }
+      const item = model.item;
+      if (onOpenAnswerInline && cookies && item.type === 'answers' && item.id) {
+        const title =
+          typeof item.title === 'string'
+            ? item.title.trim()
+            : item.titleString || '';
+        onOpenAnswerInline({
+          kind: 'answer',
+          id: String(item.id),
+          questionId: item.questionId ? String(item.questionId) : undefined,
+          title,
+        });
+        return;
+      }
+      openFeedItemDetail(router, item, {
+        tab,
+        cookies,
+        body: extractFeedBody(item),
+      });
+    };
+
     const handleCenterPress = (index: number) => {
       const item = flattenedData[index];
       if (!item) return;
@@ -1321,15 +1388,11 @@ const FeedList = React.forwardRef<
         toggleCollapsed(item.groupKey);
         return;
       }
-      if (tab === 'hot') {
-        openHotItemDetail(router, item as HotItem, cookies);
-        return;
-      }
-      openFeedItemDetail(router, item as FeedItem, {
-        tab,
-        cookies,
-        body: extractFeedBody(item as FeedItem),
-      });
+      openFeedModel(
+        tab === 'hot'
+          ? { kind: 'hot', item: item as HotItem }
+          : { kind: 'feed', item: item as FeedItem },
+      );
     };
 
     if (isLoading && !isRefreshing && flattenedData.length === 0) {
@@ -1415,6 +1478,7 @@ const FeedList = React.forwardRef<
               tab={tab}
               topPadding={pageTopPadding}
               bottomPadding={pageBottomPadding}
+              onOpenDetail={() => openFeedModel(model)}
             />
           );
         }}
