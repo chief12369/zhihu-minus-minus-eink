@@ -53,6 +53,14 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { DailyList } from '@/components/DailyList';
 import { FeedCard } from '@/components/FeedCard';
 import { HotCard, type HotItem } from '@/components/HotCard';
+import { InkPager, type InkPagerHandle } from '@/components/InkPager';
+import {
+  extractFeedBody,
+  FeedInkPage,
+  type InkFeedModel,
+  openFeedItemDetail,
+  openHotItemDetail,
+} from '@/components/InkPages';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { QueryErrorView } from '@/components/QueryErrorView';
 import { RecentMoments } from '@/components/RecentMoments';
@@ -858,6 +866,8 @@ const FeedList = React.forwardRef<
     const tintColor = useThemeColor({}, 'primary');
     const backgroundColor = useThemeColor({}, 'background');
     const indicatorTrackColor = useThemeColor({}, 'border');
+    const router = useRouter();
+    const pagerRef = useRef<InkPagerHandle>(null);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const refreshInFlightRef = useRef(false);
 
@@ -1165,6 +1175,8 @@ const FeedList = React.forwardRef<
         setIsRefreshing(false);
         onRefreshStateChange?.(false);
         refreshInFlightRef.current = false;
+        // 刷新后回到第一页，避免停留旧内容页码
+        pagerRef.current?.scrollToTop();
       }
     }, [
       exposureContext,
@@ -1284,123 +1296,129 @@ const FeedList = React.forwardRef<
     }, [isActive, localDedupEnabled, recentExposureKeys]);
 
     React.useImperativeHandle(ref, () => ({
-      scrollToOffset: (args) => flashListRef.current?.scrollToOffset(args),
+      scrollToOffset: (args) => {
+        // 一屏一页模式：回到第一页（点击当前 tab 时父组件传 offset 0）
+        if (args.offset <= 0.5) pagerRef.current?.scrollToTop();
+      },
       refresh: handleRefresh,
     }));
 
+    const pageTopPadding = insets.top + TOP_NAV_HEIGHT + 12;
+    const pageBottomPadding = insets.bottom + BOTTOM_NAV_HEIGHT + 12;
+    // 左右点按翻页区在底部给导航栏与“展开全文”按钮留出空间
+    const tapZoneBottomInset = pageBottomPadding + 56;
+
+    const getPageKey = (item: FeedListItem, index: number) => {
+      if (isCollapsedGroup(item)) return `collapsed-${item.groupKey}`;
+      const key = getInMemoryFeedKey(item);
+      return `feed-${key || index}`;
+    };
+
+    const handleCenterPress = (index: number) => {
+      const item = flattenedData[index];
+      if (!item) return;
+      if (isCollapsedGroup(item)) {
+        toggleCollapsed(item.groupKey);
+        return;
+      }
+      if (tab === 'hot') {
+        openHotItemDetail(router, item as HotItem, cookies);
+        return;
+      }
+      openFeedItemDetail(router, item as FeedItem, {
+        tab,
+        cookies,
+        body: extractFeedBody(item as FeedItem),
+      });
+    };
+
+    if (isLoading && !isRefreshing && flattenedData.length === 0) {
+      return (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: '#FFFFFF',
+            paddingTop: insets.top + TOP_NAV_HEIGHT + 80,
+            alignItems: 'center',
+          }}
+        >
+          <Text style={{ color: '#000000', fontSize: 15, fontWeight: '700' }}>
+            正在加载…
+          </Text>
+        </View>
+      );
+    }
+
+    if (flattenedData.length === 0) {
+      return (
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: '#FFFFFF',
+            paddingTop: insets.top + TOP_NAV_HEIGHT + 80,
+            alignItems: 'center',
+            paddingHorizontal: 24,
+          }}
+        >
+          {isError ? (
+            <QueryErrorView
+              message="Feed 加载失败"
+              onRetry={() => void refetch()}
+            />
+          ) : (
+            <Text style={{ color: '#000000', fontSize: 15, fontWeight: '700' }}>
+              {isRefreshing || isRefetching
+                ? '正在刷新…'
+                : '暂无内容，点屏幕左侧可刷新'}
+            </Text>
+          )}
+        </View>
+      );
+    }
+
     return (
-      <PullToRefresh
-        enabled={isActive}
-        indicatorTop={insets.top + TOP_NAV_HEIGHT + 10}
+      <InkPager
+        ref={pagerRef}
+        pages={flattenedData}
+        getKey={getPageKey}
         onRefresh={handleRefresh}
-        refreshing={isRefreshing}
-        backgroundColor={backgroundColor}
-        indicatorColor={tintColor}
-        indicatorTrackColor={indicatorTrackColor}
-      >
-        <AnimatedFlashList
-          ref={flashListRef}
-          showsVerticalScrollIndicator={false}
-          bounces
-          alwaysBounceVertical
-          overScrollMode="never"
-          data={flattenedData}
-          extraData={listExtraData}
-          keyExtractor={(item, index) => {
-            if (isCollapsedGroup(item)) return `collapsed-${item.groupKey}`;
-            const key = getInMemoryFeedKey(item);
-            return `feed-${key || index}`;
-          }}
-          onEndReached={() => {
-            // 只要有下一页就继续追加。隐藏模式被过滤项不占行，列表自然偏短，
-            // 这里依靠 hasNextPage 持续续页即可；列表过短且已到底时由 footer
-            // 给出一句诚实的提示，避免用户以为加载卡住。
-            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-          }}
-          onEndReachedThreshold={0.5}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          onScroll={scrollHandler}
-          scrollEventThrottle={16}
-          contentContainerStyle={{
-            paddingTop: insets.top + 70,
-            paddingBottom: 120,
-          }}
-          renderItem={({ item }: { item: FeedListItem }) => {
-            if (isCollapsedGroup(item)) {
-              const expanded = expandedCollapsedKeys.has(item.groupKey);
-              const showReason = filterMode === 'collapse' && filterShowReason;
-              return (
-                <BouncyButton
-                  onPress={() => toggleCollapsed(item.groupKey)}
-                  className="mx-2 my-1 flex-row items-center justify-between rounded-xl px-4 py-3"
-                  style={{ backgroundColor: `${tintColor}14` }}
-                >
-                  <Text type="secondary">
-                    {expanded
-                      ? `已展开 ${item.items.length} 条`
-                      : `已折叠 ${item.items.length} 条`}
-                    {showReason && !expanded && item.reasons.length > 0
-                      ? ` · ${item.reasons.join('、')}`
-                      : ''}
-                  </Text>
-                  <Ionicons
-                    name={expanded ? 'chevron-up' : 'chevron-down'}
-                    size={16}
-                    color={tintColor}
-                  />
-                </BouncyButton>
-              );
-            }
-            return tab === 'hot' ? (
-              // tab 在该 FeedList 实例生命周期内不变，是可靠的运行时判别：
-              // hot tab 的 data 只含 HotItem，其余 tab 只含 FeedItem（折叠行已在上层排除）。
-              <HotCard item={item as HotItem} />
-            ) : (
-              <FeedCard item={item as FeedItem} tab={tab} />
-            );
-          }}
-          ListHeaderComponent={
-            cookies && tab === 'following' ? <RecentMoments /> : null
-          }
-          ListFooterComponent={
-            isFetchingNextPage ? (
-              <ActivityIndicator style={{ margin: 20 }} />
-            ) : filterEnabled &&
-              !isRefreshing &&
-              !isRefetching &&
-              !isLoading &&
-              flattenedData.length > 0 &&
-              flattenedData.length <= MIN_RENDERABLE_ITEMS &&
-              (!hasNextPage || autoFetchExhausted) ? (
-              <Text
-                type="secondary"
-                style={{ textAlign: 'center', margin: 20, fontSize: 12 }}
-              >
-                {hasNextPage
-                  ? '过滤后内容偏少，下拉可继续加载'
-                  : '过滤后内容偏少，已无更多可加载'}
-              </Text>
-            ) : null
-          }
-          ListEmptyComponent={
-            isRefreshing ? null : isLoading || isRefetching ? (
-              <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
-                <ActivityIndicator size="large" color={tintColor} />
-              </View>
-            ) : isError ? (
-              <QueryErrorView
-                message="Feed 加载失败"
-                onRetry={() => void refetch()}
+        isRefreshing={isRefreshing}
+        onEndReached={() => {
+          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+        }}
+        tapZoneBottomInset={tapZoneBottomInset}
+        onCenterPress={handleCenterPress}
+        renderPage={(item) => {
+          if (isCollapsedGroup(item)) {
+            return (
+              <FeedInkPage
+                model={{
+                  kind: 'collapsed',
+                  group: item,
+                  expanded: expandedCollapsedKeys.has(item.groupKey),
+                  showReason: filterShowReason,
+                }}
+                tab={tab}
+                topPadding={pageTopPadding}
+                bottomPadding={pageBottomPadding}
+                onCollapsedPress={(group) => toggleCollapsed(group.groupKey)}
               />
-            ) : (
-              <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
-                <Text type="secondary">暂无内容 喵~</Text>
-              </View>
-            )
+            );
           }
-        />
-      </PullToRefresh>
+          const model: InkFeedModel =
+            tab === 'hot'
+              ? { kind: 'hot', item: item as HotItem }
+              : { kind: 'feed', item: item as FeedItem };
+          return (
+            <FeedInkPage
+              model={model}
+              tab={tab}
+              topPadding={pageTopPadding}
+              bottomPadding={pageBottomPadding}
+            />
+          );
+        }}
+      />
     );
   },
 );

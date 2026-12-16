@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useRef } from 'react';
-import type { LayoutChangeEvent, ScrollView } from 'react-native';
+import {
+  Dimensions,
+  type LayoutChangeEvent,
+  type ScrollView,
+} from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 
 export interface PagingMetrics {
@@ -51,19 +55,19 @@ export function computeFlipTarget(
 
 /**
  * 生成“划一下硬切”的手势：纵向滑动超过阈值即触发翻页；
- * 可选的轻点（tap）在 shouldTapFlip 返回 true 的坐标区域翻下一页。
+ * 可选的轻点（tap）由 getTapDirection 返回翻页方向（返回 null 表示该点不翻页）。
  */
 export function usePagingGesture(params: {
   enabled: boolean;
   onFlip: (direction: 1 | -1) => void;
-  /** 传入即启用“点一下翻下一页”，返回 true 表示该点按允许翻页 */
-  shouldTapFlip?: (x: number, y: number) => boolean;
+  /** 传入即启用“点一下翻页”，返回 1 下一页 / -1 上一页 / null 不处理 */
+  getTapDirection?: (x: number, y: number) => 1 | -1 | null;
 }) {
   const onFlipRef = useRef(params.onFlip);
   onFlipRef.current = params.onFlip;
-  const tapCheckRef = useRef(params.shouldTapFlip);
-  tapCheckRef.current = params.shouldTapFlip;
-  const useTap = Boolean(params.shouldTapFlip);
+  const tapDirRef = useRef(params.getTapDirection);
+  tapDirRef.current = params.getTapDirection;
+  const useTap = Boolean(params.getTapDirection);
 
   return useMemo(() => {
     const pan = Gesture.Pan()
@@ -89,9 +93,11 @@ export function usePagingGesture(params: {
       .runOnJS(true)
       .onEnd((event, success) => {
         if (!success) return;
-        const check = tapCheckRef.current;
-        if (!check || !check(event.x, event.y)) return;
-        onFlipRef.current(1);
+        const resolve = tapDirRef.current;
+        if (!resolve) return;
+        const direction = resolve(event.x, event.y);
+        if (!direction) return;
+        onFlipRef.current(direction);
       });
 
     return Gesture.Exclusive(pan, tap);
@@ -99,10 +105,12 @@ export function usePagingGesture(params: {
 }
 
 export interface ScrollPagingOptions {
-  /** 是否启用“点一下翻下一页” */
+  /** 是否启用“点一下翻页”（左/右分页，默认左 35% 上一页，其余下一页） */
   tapToNext?: boolean;
   /** 允许点按翻页的纵向区域（相对手势容器坐标，单位 dp）；不传则整块区域都生效 */
   getTapZone?: () => { top: number; bottom: number } | null;
+  /** 左侧视为“上一页”的宽度比例，默认 0.35 */
+  tapPrevLeftRatio?: number;
 }
 
 /**
@@ -133,22 +141,24 @@ export function useScrollViewPaging<
   const tapZoneRef = useRef(options?.getTapZone);
   tapZoneRef.current = options?.getTapZone;
   const tapToNext = Boolean(options?.tapToNext);
-  const shouldTapFlip = useMemo(
+  const tapPrevLeftRatio = options?.tapPrevLeftRatio ?? 0.35;
+  const getTapDirection = useMemo(
     () =>
       tapToNext
-        ? (_x: number, y: number) => {
+        ? (x: number, y: number): 1 | -1 | null => {
             const zone = tapZoneRef.current?.();
-            if (!zone) return true;
-            return y >= zone.top && y <= zone.bottom;
+            if (zone && (y < zone.top || y > zone.bottom)) return null;
+            const width = Dimensions.get('window').width;
+            return x < width * tapPrevLeftRatio ? -1 : 1;
           }
         : undefined,
-    [tapToNext],
+    [tapToNext, tapPrevLeftRatio],
   );
 
   const gesture = usePagingGesture({
     enabled: true,
     onFlip: flip,
-    shouldTapFlip,
+    getTapDirection,
   });
 
   // 同步真实滚动偏移（例如被无障碍服务等外部方式滚动后，下次翻页仍能正确吸附）

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { FlashListRef } from '@shopify/flash-list';
-import { PagedFlashList as FlashList } from '@/components/PagedFlashList';
+import { InkPager, type InkPagerHandle } from '@/components/InkPager';
+import { DailyInkPage } from '@/components/InkPages';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
@@ -25,10 +25,8 @@ import { refreshInfiniteQuery } from '@/utils/query';
 import { BouncyButton } from './BouncyButton';
 import { PullToRefresh } from './PullToRefresh';
 
-const AnimatedFlashList = Animated.createAnimatedComponent(
-  FlashList,
-) as typeof FlashList;
 const MIN_REFRESH_INDICATOR_MS = 500;
+const DAILY_PAGE_BOTTOM = 96;
 
 // --- 类型定义 ---
 type Story = {
@@ -122,6 +120,7 @@ export const DailyList = React.forwardRef<
   const indicatorTrackColor = useThemeColor({}, 'border');
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const refreshInFlightRef = React.useRef(false);
+  const pagerRef = React.useRef<InkPagerHandle>(null);
 
   const {
     data,
@@ -160,6 +159,7 @@ export const DailyList = React.forwardRef<
       setIsRefreshing(false);
       onRefreshStateChange?.(false);
       refreshInFlightRef.current = false;
+      pagerRef.current?.scrollToTop();
     }
   }, [queryClient, refetch, onRefreshStateChange]);
 
@@ -179,20 +179,40 @@ export const DailyList = React.forwardRef<
     return items;
   }, [data]);
 
-  const flashListRef = React.useRef<FlashListRef<ListItem>>(null);
-  const scrollHandler = useCollapsibleChromeScroll(chrome);
+  // 一屏一页：把 日期行 + 报道 转成每页一条报道（日期作为页眉）
+  const inkPages = React.useMemo(() => {
+    const pages: Array<{ story: Story; dateLabel: string }> = [];
+    let currentDateLabel = '';
+    flattenedData.forEach((item) => {
+      if (item.type === 'date') {
+        currentDateLabel = formatDate(item.date);
+      } else {
+        pages.push({ story: item.data, dateLabel: currentDateLabel });
+      }
+    });
+    return pages;
+  }, [flattenedData]);
 
   React.useImperativeHandle(ref, () => ({
-    scrollToOffset: (args) => flashListRef.current?.scrollToOffset(args),
+    scrollToOffset: (args) => {
+      if (args.offset <= 0.5) pagerRef.current?.scrollToTop();
+    },
     refresh: handleRefresh,
   }));
 
   if (isLoading && !isRefreshing) {
     return (
-      <View className="flex-1">
-        {[1, 2, 3, 4, 5].map((i) => (
-          <SkeletonCard key={i} />
-        ))}
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: '#FFFFFF',
+          paddingTop: insets.top + 90,
+          alignItems: 'center',
+        }}
+      >
+        <Text style={{ color: '#000000', fontSize: 15, fontWeight: '700' }}>
+          正在加载…
+        </Text>
       </View>
     );
   }
@@ -219,86 +239,35 @@ export const DailyList = React.forwardRef<
     );
   }
 
+  const handleCenterPress = (index: number) => {
+    const page = inkPages[index];
+    if (!page) return;
+    router.push({
+      pathname: `/article/${page.story.id}`,
+      params: { source: 'daily' },
+    } as any);
+  };
+
   return (
-    <PullToRefresh
-      enabled={chrome.enabled}
-      indicatorTop={insets.top + 60}
+    <InkPager
+      ref={pagerRef}
+      pages={inkPages}
+      getKey={(page, index) => `daily-${page.story.id}-${index}`}
       onRefresh={handleRefresh}
-      refreshing={isRefreshing}
-      backgroundColor={backgroundColor}
-      indicatorColor={primaryColor}
-      indicatorTrackColor={indicatorTrackColor}
-    >
-      <AnimatedFlashList
-        ref={flashListRef}
-        showsVerticalScrollIndicator={false}
-        bounces
-        alwaysBounceVertical
-        overScrollMode="never"
-        data={flattenedData}
-        keyExtractor={(item: ListItem, index: number) =>
-          item.type === 'date' ? item.date : item.data.id.toString() + index
-        }
-        {...({ estimatedItemSize: 100 } as object)}
-        onEndReached={() =>
-          hasNextPage && !isFetchingNextPage && fetchNextPage()
-        }
-        onEndReachedThreshold={0.5}
-        onScroll={scrollHandler}
-        scrollEventThrottle={16}
-        contentContainerStyle={{
-          paddingTop: insets.top + 70,
-          paddingBottom: 110,
-        }}
-        renderItem={({ item }: { item: ListItem }) => {
-          if (item.type === 'date') {
-            return (
-              <View className="bg-transparent">
-                <Text type="secondary" className="p-4 text-sm font-semibold">
-                  {formatDate(item.date)}
-                </Text>
-              </View>
-            );
-          }
-          const story = item.data;
-          return (
-            <BouncyButton
-              className="mx-3 mb-3 rounded-xl overflow-hidden"
-              onPress={() =>
-                router.push({
-                  pathname: `/article/${story.id}`,
-                  params: { source: 'daily' },
-                } as any)
-              }
-            >
-              <View type="surface" className="flex-row p-3">
-                <Image
-                  source={{ uri: story.images?.[0] }}
-                  className="w-20 h-20 rounded-lg"
-                />
-                <View className="flex-1 ml-3 justify-center bg-transparent">
-                  <Text
-                    className="text-base font-bold mb-1.5 text-foreground dark:text-foreground-dark"
-                    numberOfLines={2}
-                  >
-                    {story.title}
-                  </Text>
-                  <Text type="secondary" className="text-xs">
-                    {story.hint}
-                  </Text>
-                </View>
-              </View>
-            </BouncyButton>
-          );
-        }}
-        ListFooterComponent={
-          isFetchingNextPage ? (
-            <Text type="secondary" className="text-center p-5">
-              加载中...
-            </Text>
-          ) : null
-        }
-      />
-    </PullToRefresh>
+      isRefreshing={isRefreshing}
+      onEndReached={() => {
+        if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      }}
+      tapZoneBottomInset={DAILY_PAGE_BOTTOM + 56}
+      onCenterPress={handleCenterPress}
+      renderPage={(page) => (
+        <DailyInkPage
+          story={page.story}
+          dateLabel={page.dateLabel}
+          topPadding={insets.top + 70}
+          bottomPadding={DAILY_PAGE_BOTTOM}
+        />
+      )}
+    />
   );
 });
