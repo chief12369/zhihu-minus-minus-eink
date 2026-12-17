@@ -1,5 +1,5 @@
 # 🐱 知乎-- (Zhihu Minus Minus)
-
+b站 https://www.bilibili.com/video/BV1dnUtzGEm4/?spm_id_from=333.1387.upload.video_card.click 使用视频
 > [!TIP]
 > **🧊 墨水屏整屏翻页版（本 Fork）**
 > 本仓库基于上游 **v0.6.1** 源码定制，面向 Android 7.1.1 墨水屏设备（实测 YOTA Y3）：
