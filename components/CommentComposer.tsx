@@ -43,6 +43,8 @@ interface CommentComposerProps {
   replyToName?: string;
   textColor: string;
   tintColor: string;
+  /** 透明底：不遮住下方内容（如评论列表），只保留图标与输入区 */
+  transparent?: boolean;
 }
 
 export function CommentComposer({
@@ -58,6 +60,7 @@ export function CommentComposer({
   replyToName,
   textColor,
   tintColor,
+  transparent = false,
 }: CommentComposerProps) {
   const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
   const [isPicking, setIsPicking] = useState(false);
@@ -172,10 +175,11 @@ export function CommentComposer({
     <View
       className="rounded-[30px] overflow-hidden"
       style={{
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor,
-        backgroundColor:
-          colorScheme === 'dark'
+        borderWidth: transparent ? 0 : StyleSheet.hairlineWidth,
+        borderColor: transparent ? 'transparent' : borderColor,
+        backgroundColor: transparent
+          ? 'transparent'
+          : colorScheme === 'dark'
             ? 'rgba(26,26,26,0.85)'
             : 'rgba(255,255,255,0.9)',
       }}

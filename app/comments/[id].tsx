@@ -5,7 +5,6 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { BlurView } from 'expo-blur';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
@@ -518,33 +517,21 @@ export default function CommentScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <BlurView
-          intensity={100}
-          tint={colorScheme === 'dark' ? 'dark' : 'light'}
-          style={{
-            borderRadius: 30,
-            overflow: 'hidden',
-          }}
-        >
-          <CommentComposer
-            colorScheme={colorScheme}
-            borderColor={borderColor}
-            inputRef={inputRef}
-            inputText={inputText}
-            isSubmitting={mutation.isPending}
-            onChangeText={setInputText}
-            onSubmit={submitComment}
-            onCancelReply={() => setReplyTo(null)}
-            placeholder={
-              replyTo
-                ? `回复 ${replyTo.name}...`
-                : '既然来了，就留下点什么吧...'
-            }
-            replyToName={replyTo?.name}
-            textColor={textColor}
-            tintColor={tintColor}
-          />
-        </BlurView>
+        <CommentComposer
+          colorScheme={colorScheme}
+          borderColor={borderColor}
+          inputRef={inputRef}
+          inputText={inputText}
+          isSubmitting={mutation.isPending}
+          onChangeText={setInputText}
+          onSubmit={submitComment}
+          onCancelReply={() => setReplyTo(null)}
+          placeholder={replyTo ? `回复 ${replyTo.name}...` : ''}
+          replyToName={replyTo?.name}
+          textColor={textColor}
+          tintColor={tintColor}
+          transparent
+        />
       </Reanimated.View>
 
       <CommentActionSheet

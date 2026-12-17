@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
-import { useQueryClient } from '@tanstack/react-query';
-import React, { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import client from '@/api/client';
 import { getAnswer, type AnswerDetail } from '@/api/zhihu';
 import { recordReadHistory } from '@/api/zhihu/history';
 import { AnswerDetailView } from '@/components/AnswerDetailView';
@@ -11,7 +12,11 @@ import { BouncyButton } from '@/components/BouncyButton';
 import { Text, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
-import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
+import {
+  getNeighborAnswerIds,
+  RICH_CONTENT_STALE_TIME,
+} from '@/features/rich-content';
+import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
 export interface InlineAnswerTarget {
@@ -45,14 +50,92 @@ export function InlineDetailOverlay({
   const enableBrowseHistory = useSettingsStore((s) => s.enableBrowseHistory);
   const textColor = Colors[colorScheme].text;
 
+  // 左右滑动切换同一问题下的回答：内嵌模式下自己维护当前回答 ID
+  const [activeId, setActiveId] = useState(target.id);
   useEffect(() => {
-    if (enableBrowseHistory && target.id) {
+    setActiveId(target.id);
+  }, [target.id]);
+
+  // 当前回答（仅在 target 没带 questionId 时用它补全问题 ID，与详情页共用缓存）
+  const { data: activeAnswer } = useQuery({
+    queryKey: ['answer-detail', activeId],
+    queryFn: () => getAnswer(activeId),
+    enabled: !!activeId && !target.questionId,
+    staleTime: RICH_CONTENT_STALE_TIME,
+  });
+  const questionId =
+    target.questionId ||
+    (activeAnswer?.question?.id !== undefined
+      ? String(activeAnswer.question.id)
+      : undefined);
+
+  // 与 /answer/[id] 页相同的问题回答 ID 列表（共用缓存 key，切换后左右滑仍有完整序列）
+  const {
+    data: answersData,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useZhihuInfiniteQuery({
+    queryKey: ['question-answers', questionId, 'default'],
+    queryFn: async ({ pageParam = 0 }) => {
+      const res = await client.get(
+        `/questions/${questionId}/answers?include=data[*].id&limit=20&offset=${pageParam}&sort_by=default`,
+      );
+      return res.data;
+    },
+    initialPageParam: 0,
+    enabled: !!questionId,
+  });
+
+  const answerIds = useMemo(() => {
+    const listIds: string[] =
+      answersData?.pages
+        .flatMap((p: any) => p.data ?? [])
+        .map((i: any) => String(i.id)) ?? [];
+    const combined =
+      target.id && !listIds.includes(String(target.id))
+        ? [String(target.id), ...listIds]
+        : listIds;
+    return Array.from(new Set(combined));
+  }, [answersData, target.id]);
+
+  const handleSwitchAnswer = useCallback(
+    (direction: 1 | -1) => {
+      const index = answerIds.indexOf(activeId);
+      if (index < 0) return;
+      const next = index + direction;
+      if (next < 0) return;
+      if (next >= answerIds.length) {
+        if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+        return;
+      }
+      setActiveId(answerIds[next]);
+    },
+    [activeId, answerIds, fetchNextPage, hasNextPage, isFetchingNextPage],
+  );
+
+  // 预取相邻回答，左右切换时不用等加载
+  useEffect(() => {
+    if (!questionId || answerIds.length === 0) return;
+    const index = answerIds.indexOf(activeId);
+    if (index < 0) return;
+    for (const neighborId of getNeighborAnswerIds(answerIds, index)) {
+      void queryClient.prefetchQuery({
+        queryKey: ['answer-detail', neighborId],
+        queryFn: () => getAnswer(neighborId),
+        staleTime: RICH_CONTENT_STALE_TIME,
+      });
+    }
+  }, [activeId, answerIds, queryClient, questionId]);
+
+  useEffect(() => {
+    if (enableBrowseHistory && activeId) {
       void recordReadHistory({
-        content_token: target.id,
+        content_token: activeId,
         content_type: 'answer',
       });
     }
-  }, [enableBrowseHistory, target.id]);
+  }, [enableBrowseHistory, activeId]);
 
   // 仅当首页仍在前台时拦截系统返回；评论区等子页面在上层时交给导航栈自己返回
   const focusedRef = React.useRef(routeFocused);
@@ -72,10 +155,11 @@ export function InlineDetailOverlay({
   return (
     <View style={[styles.root, { backgroundColor: Colors[colorScheme].background }]}>
       <AnswerDetailView
-        id={target.id}
-        questionId={target.questionId}
+        id={activeId}
+        questionId={questionId}
         initialTitle={target.title}
         isFocused
+        onSwitchAnswer={handleSwitchAnswer}
         onExitPrev={onClose}
         onExitNext={onExitNext}
       />
