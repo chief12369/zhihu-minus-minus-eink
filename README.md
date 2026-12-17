@@ -1,5 +1,12 @@
 # 🐱 知乎-- (Zhihu Minus Minus)
 
+> [!TIP]
+> **🧊 墨水屏整屏翻页版（本 Fork）**
+> 本仓库基于上游 **v0.6.1** 源码定制，面向 Android 7.1.1 墨水屏设备（实测 YOTA Y3）：
+> 一屏一页、纯白纯黑、点按硬切翻页；正文字符级预分页；修复「展开全文 / 评论区点不开」。
+> 详细改动见 **[EINK_EDITION.md](./EINK_EDITION.md)**，已构建的 APK 见 [Releases](https://github.com/chief12369/zhihu-minus-minus-eink/releases)。
+> 使用前请将系统 **Android System WebView 升级到 119**；本分支仅支持 arm64-v8a。
+
 > [!IMPORTANT]
 > **🚧 项目声明**：本项目目前核心功能基本稳定，但仍有不完善之处；知乎 API 的变动也可能导致部分功能失效。
 >

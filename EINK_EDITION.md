@@ -1,0 +1,168 @@
+# 墨水屏整屏翻页版 · 改动说明（v0.6.1-eink）
+
+> 本仓库是 [huamurui/zhihu-minus-minus](https://github.com/huamurui/zhihu-minus-minus) **v0.6.1** 源码的定制分支，起点提交为 `1140385 v0.6.1 pristine`。
+> 目标：在 **Android 7.1.1 墨水屏设备**（实测 YOTA Y3，10fps）上获得「小说式一屏一页、纯白纯黑、点一下硬切翻页」的阅读体验，并修复旧版上的「展开全文 / 评论区点不开」问题。
+> 许可证保持上游的 **GPL-3.0**，版权归上游作者及贡献者所有。
+
+---
+
+## 1. 为什么停在 v0.6.1
+
+| 项目 | v0.6.1（本分支） | 上游新版 |
+| --- | --- | --- |
+| Expo SDK | 55 | 58 |
+| React Native | 0.8x 旧版 | 0.88 |
+| Android 7.1.1 (API 25) | **可运行** | 无法运行 / 闪退 |
+| 登录态保存 | 明文存储，覆盖安装不丢登录 | 登录方式变更，旧设备无法登录 |
+
+上游新版为适配新系统升级了底层依赖，Android 7 无法使用。因此本分支**不合并上游新版**，只把在旧版上遇到的问题逐项修复。
+
+配套系统要求（非代码改动，属于设备环境）：
+
+- **Android System WebView 119.0.6045.53**（短信验证码登录依赖新版 WebView；Android 7 自带的旧 WebView 无法完成验证）。
+- 仅提供 **arm64-v8a** 安装包；armeabi-v7a / x86 设备不在支持范围。
+
+---
+
+## 2. 交互一览
+
+### 首页信息流
+
+| 点按区域 | 宽度 | 行为 |
+| --- | --- | --- |
+| 屏幕左侧 | 26% | 上一条 |
+| 屏幕中间 | 48% | 打开当前条目（回答直接进入内嵌全文；折叠组先展开；热榜走问题详情） |
+| 屏幕右侧 | 26% | 下一条 |
+
+- 底部「展开全文 ▾」按钮拥有独立的可点区域（优先级高于中间区），点击进入该回答全文。
+- 翻页为**硬切**：点下即换页，没有滑动动画、没有手指跟随、不存在停在半张卡片中间的中间态。
+
+### 正文阅读（回答 / 文章 / 日报）
+
+| 点按区域 | 行为 |
+| --- | --- |
+| 左侧 | 上一页；已在第一页时**退出阅读**回到首页 |
+| 右侧 | 下一页；已在最后一页时**自动切到下一条首页内容** |
+| 中间 | 正文内链接、图片、选字等原有交互 |
+
+- 正文在打开时**一次性划分为固定页面**：第一页填满，最后一页不足一屏时下半部分留白；翻页只切页，不再重新滚动或刷新。
+- 回答之间的切换仍保留左右滑动；阅读器顶部的作者行、底部的元信息与正文**同一帧出现**，不会出现「先出正文再跳标题」。
+
+---
+
+## 3. 改动清单
+
+### 3.1 墨水屏整屏分页框架
+
+| 文件 | 说明 |
+| --- | --- |
+| `components/InkPager.tsx`（新增） | 通用一屏一页容器：纯白背景/纯黑内容、整屏高度计算、左侧 26% / 中间 48% / 右侧 26% 点按区、`flip(direction)` 句柄供父级联动、预渲染完成前不切换 |
+| `components/InkPages.tsx`（新增） | 首页各频道的整屏页（推荐、热榜、关注、日报等）；页脚「展开全文」独立可点区；通过 `onOpenDetail` 可走内嵌打开 |
+| `components/PagedContainer.tsx`（新增） | 将任意单个内容块包装为整屏页 |
+| `components/PagedFlashList.tsx`（新增） | 以「一屏一页」驱动的 FlashList 封装，用于列表型页面 |
+| `hooks/useScreenPaging.ts`（新增） | 整屏分页通用逻辑；`DEFAULT_OVERLAP_LINES = 0`（放弃「上一页末尾三行重复到下一页开头」方案：正文已改真分页，无需重叠） |
+| `hooks/usePagingTextSelection.ts`（新增） | 分页模式下的选字守卫，避免长按选字与点按翻页冲突 |
+| `hooks/useScrollAnimation.ts` | 关闭滚动动画，保证硬切 |
+
+### 3.2 正文真分页（核心）
+
+| 文件 | 说明 |
+| --- | --- |
+| `utils/pagedHtmlSplit.ts`（新增） | HTML 分块工具：剥除 script 等非渲染标签、把 `div/section/article/main` 等布局容器展开为独立顶层块、按句号/问号/叹号等**句子边界**切分长段落（标点跟随前句、长句退到逗号或硬切，并保持内联标签闭合）、清理残余合并 |
+| `components/PagedZhihuReader.tsx`（新增） | 正文预分页阅读器：先测量每个块的高度（含图片/视频/表格/公式等复杂块单独测量），再按固定页高贪心装箱成页；末页不足一屏自然留白；支持 `onExitPrev` / `onExitNext` 边界回调；支持 `contentKey` 切换时重建分页 |
+| `components/AnswerDetailView.tsx` | 回答详情改为使用 `PagedZhihuReader`（`contentKey`、作者行作为 leading、元信息作为 trailing、`onSwitchAnswer`、`onExitPrev`、`onExitNext`）；移除原有 ScrollView 分页/选字逻辑 |
+| `app/article/[id].tsx` | 文章详情改用 `PagedZhihuReader`；日报从 `data.body` 取正文并剔除 `<div class="meta">` 块；标题、作者、专栏、发布信息作为页首/页尾 |
+| `features/rich-content/components/ZhihuContent.tsx` | 导出 `renderers`，供分页测量复用同一套富文本渲染 |
+| `app/pin/[id].tsx` 等其余页面 | 接入统一分页容器 |
+
+分页规则要点：
+
+- 第一页尽量填满；最后一页放不下就留白，不拉伸、不压缩。
+- 段落不再在行首落单标点：按句切分，标点跟上一句走。
+- 续行块去掉段后间距（`flow-chunk`），避免每页首行出现异常空白。
+- 末尾孤立的短块会并回前一块，避免一页只剩一两行。
+- 图片、公式、表格、视频、iframe、SVG 等复杂块整块测量，绝不从中间切断。
+
+### 3.3 修复「展开全文 / 评论区 / 搜索点不开」
+
+根因不在单个按钮，而在旧版 `expo-router` 的路由队列：队列原地 `push` 导致快照引用不变，React 19 生产构建收不到通知，`router.push` 的导航动作会偶发被吞掉。
+
+| 文件 | 说明 |
+| --- | --- |
+| `patches/expo-router+55.0.5.patch`（新增） | 对 `expo-router@55.0.5` 的 `global-state/routing.js` 打三层补丁：① 队列改为不可变快照 `[...queue, action]`，让订阅者可靠收到通知；② 增加 120ms 自排水兜底，若队列没有正常被处理则用 `navigationRef` 直接派发；③ 增加 750ms 看门狗：若 `push` 后当前路由 key 未变化，则解析目标路径并 `resetRoot(state)` 强制跳转，覆盖搜索、评论区、热榜问题页等仍走路由的场景 |
+| `components/InlineDetailOverlay.tsx`（新增） | 方案 B：回答详情不经过路由，以 `absoluteFill` 浮层（`zIndex: 2000 / elevation: 30`）直接内嵌在首页之上；暴露 `InlineAnswerTarget` 与 `prefetchInlineAnswer` 预取，关闭时首页位置保持不变 |
+| `app/(tabs)/index.tsx` | 首页新增内嵌详情状态与开关；回答条目直接内嵌打开；末页右点关闭并顺手翻到下一条；热榜等仍走路由（看门狗兜底） |
+
+为什么采用「内嵌 + 看门狗」而不是等上游：上游新版（SDK 58）里评论页仍是 `router.push`，只是底层升级后队列不再失效；旧版无法照搬升级，所以在旧版 router 上打补丁，并把最常用、问题最多的**回答详情**彻底绕开路由。这样即使队列再次抽风，回答全文、展开、翻页都不会受影响；其余页面由看门狗兜底。
+
+### 3.4 其他细节修复
+
+- **展开全文按钮可点**：`InkPager` 的展开区从狭窄的按钮区扩大为 `left:12 / right:12 / height:76 / zIndex:30` 的独立点按区；底部操作栏不再被分页容器裁掉。
+- **回答间切换**：恢复左右滑动切换回答，且不与点按翻页冲突（先判断横滑，再判断点按）。
+- **标题与正文同帧**：作者行、标题作为分页 leading，与正文一次性渲染，翻页时不再闪烁跳动。
+- **日报排版**：展开 `<div class="main-wrap">` 等布局容器逐块分页；去掉 meta 块中头像图片被放大成整屏的问题；为块高度测量增加兜底超时，不再卡在「排版中」。
+- **登录数据保留**：未触碰登录存储相关代码，同签名覆盖安装可保留账号与 Cookie。
+- 清理了调试期间临时加入的日志与诊断浮层，最终代码无调试代码残留。
+
+---
+
+## 4. 构建方式（无 Android SDK 环境）
+
+本分支的 APK 是在没有 Android SDK 的 Windows 机器上，用「导出 Hermes bundle → 替换进 v0.6.1 官方预览包 → 重新签名」的方式生成的：
+
+```bash
+# 1. 导出 Android 生产 bundle（Hermes 字节码）
+EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_NO_UPLOAD=1 CI=1 \
+npx expo export:embed --platform android --dev false --bytecode \
+  --entry-file node_modules/expo-router/entry.js \
+  --bundle-output build/index.android.bundle \
+  --assets-dest build/assets
+
+# 2. 复制一份 v0.6.1 官方 arm64-v8a 预览 APK 作为底包，替换 bundle
+cp zhihu-minus-minus-v0.6.1-preview-arm64-v8a.apk work.apk
+7z u work.apk assets/index.android.bundle
+
+# 3. 重新签名（uber-apk-signer，可自动重新对齐）
+java -jar uber-apk-signer-1.3.0.jar -a work.apk -o out --allowResign
+```
+
+> 说明：底包（官方预览 APK）与本机签名文件不随仓库提交。`node_modules` 需要先 `npm install` 并应用 `patches/` 里的 patch（`patch-package` 会在 `postinstall` 自动执行）。
+
+### 已发布的安装包
+
+- Release：`v0.6.1-eink` 附件 `zhihu-minus-minus-v0.6.1-paged-inkbook-arm64-v8a.apk`（约 21.7 MiB）
+- SHA-256：`55ee16846da8dfd1b5a275a112768e08b92504d6a03c80994757d788b9225558`
+
+安装提示：
+
+- 与旧版使用同一签名，可直接覆盖安装并保留登录状态；如果之前装的是其他签名版本，需先卸载（会清除本地登录）。
+- 首次启动若登录页验证码加载失败，请确认系统 WebView 已升级到 119。
+- 若设备装有「自动滑屏精灵」等无障碍连点/滑屏工具，可能干扰原生滚动，建议关闭。
+
+---
+
+## 5. 已知限制
+
+- 仅 `arm64-v8a`；其他 ABI 需自行重新构建。
+- 「想法」详情页、游客预览页仍沿用原有的滑动吸附翻页（已去掉 3 行重叠，但未接入 `PagedZhihuReader`）。
+- 热榜问题页、搜索、评论区仍走 `expo-router` 路由，由 750ms `resetRoot` 看门狗兜底：正常情况下无感，极端故障时最多延迟约 0.75 秒跳转。
+- 日报等接口偶发 `Network Error` 属于知乎接口网络问题，与本分支改动无关。
+- 本分支只做「墨水屏阅读体验 + 旧安卓可用性」相关改动，未同步上游 v0.6.1 之后的新功能。
+
+---
+
+## 6. 提交历史速览
+
+| 提交 | 内容 |
+| --- | --- |
+| `1140385` | 上游 v0.6.1 原始源码（pristine） |
+| `ba2017f` | 内容页整屏吸附分页 |
+| `b4e6204` | 翻页取消动画 |
+| `9ef84c8` | 硬切翻页（不跟手，点按/滑动即切） |
+| `ddafe4a` | 墨水屏小说式一屏一页（纯白纯黑、点按分区、预渲染门闩） |
+| `8e1991c` | 展开页脚独立点按区；横滑切换回答修复 |
+| `97e7a37` | 3 行重叠分页、标题即时出现、放大展开按钮、选字守卫 |
+| `4dfb31e` | 路由队列不可变快照，修复 `router.push` 卡死 |
+| `f97999e` | 正文预分页：按句切块、固定页面、末页留白 |
+| `9d346d1` | 路由队列 120ms 自排水兜底 |
+| `8810375` | 方案 B：内嵌回答详情 + 750ms `resetRoot` 看门狗；移除重叠与日报 meta |
