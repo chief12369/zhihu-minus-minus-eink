@@ -116,6 +116,8 @@ export default function ReplyDetailScreen() {
   }));
 
   const INPUT_BAR_HEIGHT = 60;
+  // 隐藏评论输入框（只读评论）：底部写评论栏和「回复」按钮不再显示
+  const SHOW_COMMENT_INPUT = false;
 
   const initialParentComment = useMemo<CommentItem | null>(() => {
     if (!parent) return null;
@@ -338,20 +340,22 @@ export default function ReplyDetailScreen() {
                   type="comments"
                   variant="ghost"
                 />
-                <BouncyButton
-                  onPress={() => {
-                    setReplyTo({
-                      id: item.id as string,
-                      name: item.author.member.name,
-                    });
-                    inputRef.current?.focus();
-                  }}
-                  style={{ marginLeft: 15, borderRadius: 4 }}
-                >
-                  <Text type="secondary" className="text-xs font-medium py-1">
-                    回复
-                  </Text>
-                </BouncyButton>
+                {SHOW_COMMENT_INPUT && (
+                  <BouncyButton
+                    onPress={() => {
+                      setReplyTo({
+                        id: item.id as string,
+                        name: item.author.member.name,
+                      });
+                      inputRef.current?.focus();
+                    }}
+                    style={{ marginLeft: 15, borderRadius: 4 }}
+                  >
+                    <Text type="secondary" className="text-xs font-medium py-1">
+                      回复
+                    </Text>
+                  </BouncyButton>
+                )}
                 {canDeleteComment(item) && (
                   <BouncyButton
                     disabled={deleteMutation.isPending}
@@ -452,20 +456,22 @@ export default function ReplyDetailScreen() {
                   type="comments"
                   variant="ghost"
                 />
-                <BouncyButton
-                  onPress={() => {
-                    setReplyTo({
-                      id: parentComment.id as string,
-                      name: parentComment.author.member.name,
-                    });
-                    inputRef.current?.focus();
-                  }}
-                  style={{ marginLeft: 15, borderRadius: 4 }}
-                >
-                  <Text type="secondary" className="text-xs font-medium py-1">
-                    回复
-                  </Text>
-                </BouncyButton>
+                {SHOW_COMMENT_INPUT && (
+                  <BouncyButton
+                    onPress={() => {
+                      setReplyTo({
+                        id: parentComment.id as string,
+                        name: parentComment.author.member.name,
+                      });
+                      inputRef.current?.focus();
+                    }}
+                    style={{ marginLeft: 15, borderRadius: 4 }}
+                  >
+                    <Text type="secondary" className="text-xs font-medium py-1">
+                      回复
+                    </Text>
+                  </BouncyButton>
+                )}
                 {canDeleteComment(parentComment) && (
                   <BouncyButton
                     disabled={deleteMutation.isPending}
@@ -510,7 +516,10 @@ export default function ReplyDetailScreen() {
           ListHeaderComponent={renderHeader}
           {...({ estimatedItemSize: 100 } as object)}
           contentContainerStyle={{
-            paddingBottom: INPUT_BAR_HEIGHT + insets.bottom + 20,
+            paddingBottom:
+              (SHOW_COMMENT_INPUT ? INPUT_BAR_HEIGHT : 0) +
+              insets.bottom +
+              20,
           }}
           onRefresh={refetch}
           refreshing={isFetching && !isLoading}
@@ -541,44 +550,47 @@ export default function ReplyDetailScreen() {
       </View>
 
       {/* 输入框：绝对定位 + 随键盘动画移动 */}
-      <Reanimated.View
-        style={[
-          {
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            paddingHorizontal: 15,
-            paddingBottom: insets.bottom > 0 ? insets.bottom : 12,
-            paddingTop: 8,
-          },
-          inputBarAnimatedStyle,
-        ]}
-        pointerEvents="box-none"
-      >
-        <BlurView
-          intensity={100}
-          tint={colorScheme === 'dark' ? 'dark' : 'light'}
-          style={{
-            borderRadius: 30,
-            overflow: 'hidden',
-          }}
+      {SHOW_COMMENT_INPUT && (
+        <Reanimated.View
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              paddingHorizontal: 15,
+              paddingBottom: insets.bottom > 0 ? insets.bottom : 12,
+              paddingTop: 8,
+            },
+            inputBarAnimatedStyle,
+          ]}
+          pointerEvents="box-none"
         >
-          <CommentComposer
-            colorScheme={colorScheme}
-            borderColor={borderColor}
-            inputRef={inputRef}
-            inputText={inputText}
-            isSubmitting={mutation.isPending}
-            onChangeText={setInputText}
-            onSubmit={submitComment}
-            onCancelReply={() => setReplyTo(null)}
-            placeholder={replyTo ? `回复 ${replyTo.name}...` : '说点什么吧...'}
-            replyToName={replyTo?.name}
-            textColor={textColor}
-            tintColor={tintColor}
-          />
-        </BlurView>
-      </Reanimated.View>
+          <BlurView
+            intensity={100}
+            tint={colorScheme === 'dark' ? 'dark' : 'light'}
+            style={{
+              borderRadius: 30,
+              overflow: 'hidden',
+            }}
+          >
+            <CommentComposer
+              colorScheme={colorScheme}
+              borderColor={borderColor}
+              inputRef={inputRef}
+              inputText={inputText}
+              isSubmitting={mutation.isPending}
+              onChangeText={setInputText}
+              onSubmit={submitComment}
+              onCancelReply={() => setReplyTo(null)}
+              placeholder={replyTo ? `回复 ${replyTo.name}...` : '说点什么吧...'}
+              replyToName={replyTo?.name}
+              textColor={textColor}
+              tintColor={tintColor}
+              transparent
+            />
+          </BlurView>
+        </Reanimated.View>
+      )}
 
       <CommentActionSheet
         visible={commentAction !== null}

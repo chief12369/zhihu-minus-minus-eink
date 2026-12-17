@@ -124,6 +124,8 @@ export default function CommentScreen() {
 
   // 输入框高度（居中估算，动态取实际高度应用 onLayout）
   const INPUT_BAR_HEIGHT = 60;
+  // 隐藏评论输入框（只读评论）：底部写评论栏和「回复」按钮不再显示
+  const SHOW_COMMENT_INPUT = false;
 
   const [orderBy, setOrderBy] = useState<'score' | 'ts'>('score');
 
@@ -305,20 +307,22 @@ export default function CommentScreen() {
                   type="comments"
                   variant="ghost"
                 />
-                <BouncyButton
-                  onPress={() => {
-                    setReplyTo({
-                      id: item.id as string,
-                      name: item.author.member.name,
-                    });
-                    inputRef.current?.focus();
-                  }}
-                  style={{ marginLeft: 15, borderRadius: 4 }}
-                >
-                  <Text type="secondary" className="text-xs font-medium py-1">
-                    回复
-                  </Text>
-                </BouncyButton>
+                {SHOW_COMMENT_INPUT && (
+                  <BouncyButton
+                    onPress={() => {
+                      setReplyTo({
+                        id: item.id as string,
+                        name: item.author.member.name,
+                      });
+                      inputRef.current?.focus();
+                    }}
+                    style={{ marginLeft: 15, borderRadius: 4 }}
+                  >
+                    <Text type="secondary" className="text-xs font-medium py-1">
+                      回复
+                    </Text>
+                  </BouncyButton>
+                )}
                 {canDeleteComment(item) && (
                   <BouncyButton
                     disabled={deleteMutation.isPending}
@@ -432,7 +436,10 @@ export default function CommentScreen() {
           onEndReachedThreshold={0.3}
           keyboardDismissMode="on-drag"
           contentContainerStyle={{
-            paddingBottom: INPUT_BAR_HEIGHT + insets.bottom + 20,
+            paddingBottom:
+              (SHOW_COMMENT_INPUT ? INPUT_BAR_HEIGHT : 0) +
+              insets.bottom +
+              20,
             paddingTop: 8,
           }}
           ListHeaderComponent={
@@ -503,36 +510,38 @@ export default function CommentScreen() {
       </View>
 
       {/* 输入框：绝对定位 + 随键盘动画移动，避免 KAV 全屏占位导致收起后不归位的 bug */}
-      <Reanimated.View
-        style={[
-          {
-            position: 'absolute',
-            left: 0,
-            right: 0,
-            paddingHorizontal: 15,
-            paddingBottom: insets.bottom > 0 ? insets.bottom : 12,
-            paddingTop: 8,
-          },
-          inputBarAnimatedStyle,
-        ]}
-        pointerEvents="box-none"
-      >
-        <CommentComposer
-          colorScheme={colorScheme}
-          borderColor={borderColor}
-          inputRef={inputRef}
-          inputText={inputText}
-          isSubmitting={mutation.isPending}
-          onChangeText={setInputText}
-          onSubmit={submitComment}
-          onCancelReply={() => setReplyTo(null)}
-          placeholder={replyTo ? `回复 ${replyTo.name}...` : ''}
-          replyToName={replyTo?.name}
-          textColor={textColor}
-          tintColor={tintColor}
-          transparent
-        />
-      </Reanimated.View>
+      {SHOW_COMMENT_INPUT && (
+        <Reanimated.View
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              paddingHorizontal: 15,
+              paddingBottom: insets.bottom > 0 ? insets.bottom : 12,
+              paddingTop: 8,
+            },
+            inputBarAnimatedStyle,
+          ]}
+          pointerEvents="box-none"
+        >
+          <CommentComposer
+            colorScheme={colorScheme}
+            borderColor={borderColor}
+            inputRef={inputRef}
+            inputText={inputText}
+            isSubmitting={mutation.isPending}
+            onChangeText={setInputText}
+            onSubmit={submitComment}
+            onCancelReply={() => setReplyTo(null)}
+            placeholder={replyTo ? `回复 ${replyTo.name}...` : ''}
+            replyToName={replyTo?.name}
+            textColor={textColor}
+            tintColor={tintColor}
+            transparent
+          />
+        </Reanimated.View>
+      )}
 
       <CommentActionSheet
         visible={commentAction !== null}
