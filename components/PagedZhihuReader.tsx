@@ -7,9 +7,11 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Linking,
   Pressable,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import RenderHtml from 'react-native-render-html';
@@ -19,6 +21,16 @@ import { useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { renderers as zhihuRenderers } from '@/features/rich-content/components/ZhihuContent';
+import {
+  INK,
+  INK_MUTED,
+  INK_TEXT,
+  PAPER,
+} from '@/constants/inkTheme';
+import {
+  inkTurnTranslate,
+  useInkPageTurn,
+} from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { extractZhihuRedirectTarget, parseZhihuUrl } from '@/utils/url';
@@ -35,6 +47,8 @@ import {
 } from '@/utils/pagedHtmlSplit';
 
 const H_PADDING = 20;
+/** 页脚页码区高度（dp）：正文排版时预留，避免最后一行压到页码 */
+const PAGE_FOOTER_H = 26;
 const IGNORED_DOM_TAGS = ['noscript'];
 
 interface HtmlConfig {
@@ -183,6 +197,17 @@ export function PagedZhihuReader({
   const [viewerImage, setViewerImage] = useState<string | null>(null);
   const [measureRound, setMeasureRound] = useState(0);
 
+  const pageH = container.h;
+  /** 一页里真正可排正文的高度（减去页脚页码区） */
+  const contentH = Math.max(0, pageH - PAGE_FOOTER_H);
+  const {
+    turn,
+    progress: turnProgress,
+    flash: turnFlash,
+    begin: beginTurn,
+    cancel: cancelTurn,
+  } = useInkPageTurn(pageH);
+
   const heightsRef = useRef<Record<string, number>>({});
   const flushRef = useRef(0);
   const roundsRef = useRef(0);
@@ -194,12 +219,12 @@ export function PagedZhihuReader({
   indexRef.current = index;
 
   const contentWidth = Math.max(1, container.w - H_PADDING * 2);
-  const pageH = container.h;
 
   // 内容切换时重置分页
   useEffect(() => {
     if (contentKeyRef.current === contentKey) return;
     contentKeyRef.current = contentKey;
+    cancelTurn();
     roundsRef.current = 0;
     sigRef.current = '';
     heightsRef.current = {};
@@ -289,95 +314,106 @@ export function PagedZhihuReader({
         colorScheme,
       },
     };
+    const bodySize = 17.5 * fontSizeScale;
+    const bodyLine = 17.5 * lineHeightScale;
+    // 墨书版式：纯黑墨字、纸白页面、黑色下划线链接、方角图片，尽量不用彩色
     const tagsStyles = {
       p: {
-        color: textColor,
-        fontSize: 17 * fontSizeScale,
-        lineHeight: 17 * lineHeightScale,
-        marginBottom: 14,
+        color: INK_TEXT,
+        fontSize: bodySize,
+        lineHeight: bodyLine,
+        marginBottom: 15,
         marginTop: 0,
       },
-      b: { color: textColor, fontWeight: 'bold' },
-      strong: { color: textColor, fontWeight: 'bold' },
-      img: { borderRadius: 12, marginVertical: 10, display: 'inline' },
+      b: { color: INK_TEXT, fontWeight: 'bold' },
+      strong: { color: INK_TEXT, fontWeight: 'bold' },
+      em: { fontStyle: 'italic' },
+      img: { borderRadius: 2, marginVertical: 12, display: 'inline' },
       blockquote: {
         borderLeftWidth: 3,
-        borderLeftColor: primaryColor,
+        borderLeftColor: INK,
         paddingLeft: 14,
         paddingRight: 10,
         backgroundColor: 'transparent',
-        paddingVertical: 10,
-        marginVertical: 12,
-        fontSize: 17 * fontSizeScale,
-        lineHeight: 17 * lineHeightScale,
-        color: textSecondaryColor,
+        paddingVertical: 8,
+        marginVertical: 14,
+        fontSize: bodySize,
+        lineHeight: bodyLine,
+        color: INK_MUTED,
       },
       h1: {
-        color: textColor,
-        fontSize: 21 * fontSizeScale,
+        color: INK,
+        fontSize: 22 * fontSizeScale,
         fontWeight: 'bold',
-        marginTop: 24,
-        marginBottom: 10,
-        lineHeight: 21 * lineHeightScale,
+        marginTop: 26,
+        marginBottom: 12,
+        lineHeight: 22 * lineHeightScale,
       },
       h2: {
-        color: textColor,
-        fontSize: 19 * fontSizeScale,
+        color: INK,
+        fontSize: 20 * fontSizeScale,
         fontWeight: 'bold',
-        marginTop: 20,
-        marginBottom: 8,
-        lineHeight: 19 * lineHeightScale,
+        marginTop: 22,
+        marginBottom: 10,
+        lineHeight: 20 * lineHeightScale,
       },
       h3: {
-        color: textColor,
-        fontSize: 17 * fontSizeScale,
+        color: INK,
+        fontSize: 18.5 * fontSizeScale,
         fontWeight: 'bold',
-        marginTop: 16,
-        marginBottom: 6,
-        lineHeight: 17 * lineHeightScale,
+        marginTop: 18,
+        marginBottom: 8,
+        lineHeight: 18.5 * lineHeightScale,
       },
       ul: {
         paddingLeft: 20,
-        color: textColor,
+        color: INK_TEXT,
         marginVertical: 8,
-        fontSize: 17 * fontSizeScale,
-        lineHeight: 17 * lineHeightScale,
+        fontSize: bodySize,
+        lineHeight: bodyLine,
       },
       ol: {
         paddingLeft: 20,
-        color: textColor,
+        color: INK_TEXT,
         marginVertical: 8,
-        fontSize: 17 * fontSizeScale,
-        lineHeight: 17 * lineHeightScale,
+        fontSize: bodySize,
+        lineHeight: bodyLine,
       },
       li: {
         marginBottom: 6,
-        color: textColor,
-        fontSize: 17 * fontSizeScale,
-        lineHeight: 17 * lineHeightScale,
+        color: INK_TEXT,
+        fontSize: bodySize,
+        lineHeight: bodyLine,
       },
       hr: {
         height: 1,
-        backgroundColor: contentBorderColor,
-        marginVertical: 20,
+        backgroundColor: INK,
+        marginVertical: 22,
       },
       figure: { marginVertical: 12, alignItems: 'center' },
       figcaption: {
-        color: textSecondaryColor,
+        color: INK_MUTED,
         fontSize: 13 * fontSizeScale,
         marginTop: 6,
         textAlign: 'center',
-        opacity: 0.7,
+        opacity: 0.8,
       },
-      span: { color: textColor },
-      div: { color: textColor },
-      a: { color: primaryColor, textDecorationLine: 'none' },
+      span: { color: INK_TEXT },
+      div: { color: INK_TEXT },
+      a: {
+        color: INK,
+        textDecorationLine: 'underline',
+        textDecorationColor: INK,
+      },
       code: {
-        backgroundColor: borderColor,
-        borderRadius: 4,
+        backgroundColor: '#EFEFEF',
+        borderWidth: 1,
+        borderColor: '#CCCCCC',
+        borderRadius: 2,
         paddingHorizontal: 5,
         paddingVertical: 2,
         fontFamily: 'monospace',
+        color: INK,
         fontSize: 14 * fontSizeScale,
       },
     };
@@ -385,7 +421,7 @@ export function PagedZhihuReader({
       'segment-interactable': {
         textDecorationLine: 'underline',
         textDecorationStyle: 'dashed',
-        textDecorationColor: primaryColor,
+        textDecorationColor: INK,
       },
       'flow-chunk': {
         marginBottom: 0,
@@ -469,10 +505,10 @@ export function PagedZhihuReader({
   // 跨页时像书一样在句中自然续页），之后贪心装页，页面基本填满、最后一页才留白。
   useEffect(() => {
     if (ready) return;
-    if (!(container.w > 0 && pageH > 0)) return;
+    if (!(container.w > 0 && contentH > 0)) return;
     if (!blocks.every((b) => heights[b.key] != null)) return;
 
-    const targetChunk = Math.max(72, pageH * 0.2);
+    const targetChunk = Math.max(72, contentH * 0.2);
     const splitThreshold = targetChunk * 1.3;
     if (roundsRef.current < 4) {
       const round = roundsRef.current + 1;
@@ -549,9 +585,9 @@ export function PagedZhihuReader({
     let used = 0;
     for (const b of blocks) {
       const rawH = heights[b.key] ?? 0;
-      const tooTall = rawH > pageH + 0.5;
-      const effH = tooTall ? pageH : rawH;
-      if (cur.length > 0 && used + effH > pageH + 0.5) {
+      const tooTall = rawH > contentH + 0.5;
+      const effH = tooTall ? contentH : rawH;
+      if (cur.length > 0 && used + effH > contentH + 0.5) {
         packed.push(cur);
         cur = [];
         used = 0;
@@ -563,7 +599,7 @@ export function PagedZhihuReader({
     sigRef.current = blockSig;
     setPages(packed);
     setReady(true);
-  }, [blockSig, blocks, container.w, heights, pageH, pieces, ready]);
+  }, [blockSig, blocks, container.w, contentH, heights, pieces, ready]);
 
   // 缓存完成后页尾/页首块数量发生变化（例如专栏卡片晚到）：重新测一遍
   useEffect(() => {
@@ -579,7 +615,7 @@ export function PagedZhihuReader({
 
   // 个别块万一不触发 onLayout 时的兜底，避免一直停在“排版中”
   useEffect(() => {
-    if (ready || !(container.w > 0 && pageH > 0)) return;
+    if (ready || !(container.w > 0 && contentH > 0)) return;
     const timer = setTimeout(() => {
       if (readyRef.current) return;
       let missing = false;
@@ -592,17 +628,18 @@ export function PagedZhihuReader({
       if (missing) setHeights({ ...heightsRef.current });
     }, 8000);
     return () => clearTimeout(timer);
-  }, [blockSig, blocks, container.w, pageH, ready]);
+  }, [blockSig, blocks, container.w, contentH, ready]);
 
   // 页数减少时夹回页码
   useEffect(() => {
     if (pages.length === 0) return;
     if (indexRef.current >= pages.length) {
+      cancelTurn();
       const next = pages.length - 1;
       indexRef.current = next;
       setIndex(next);
     }
-  }, [pages.length]);
+  }, [pages.length, cancelTurn]);
 
   useEffect(() => {
     if (pages.length > 0) {
@@ -620,19 +657,26 @@ export function PagedZhihuReader({
   const onExitNextRef = useRef(onExitNext);
   onExitNextRef.current = onExitNext;
 
-  const flip = useCallback((direction: 1 | -1) => {
-    const next = indexRef.current + direction;
-    if (next < 0) {
-      onExitPrevRef.current?.();
-      return;
-    }
-    if (next >= totalRef.current) {
-      onExitNextRef.current?.();
-      return;
-    }
-    indexRef.current = next;
-    setIndex(next);
-  }, []);
+  const flip = useCallback(
+    (direction: 1 | -1) => {
+      const cur = indexRef.current;
+      const next = cur + direction;
+      if (next < 0) {
+        onExitPrevRef.current?.();
+        return;
+      }
+      if (next >= totalRef.current) {
+        onExitNextRef.current?.();
+        return;
+      }
+      beginTurn(cur, next, direction, () => {
+        if (indexRef.current === next) return;
+        indexRef.current = next;
+        setIndex(next);
+      });
+    },
+    [beginTurn],
+  );
 
   const gesture = usePagingGesture({
     enabled: ready && pages.length > 0,
@@ -682,12 +726,12 @@ export function PagedZhihuReader({
       pageBlocks.forEach((b) => {
         if (b.fit) {
           flush();
-          const s = Math.min(1, pageH / Math.max(1, b.height));
+          const s = Math.min(1, contentH / Math.max(1, b.height));
           const w0 = Math.max(1, contentWidth);
           out.push(
             <View
               key={`fit-${b.key}`}
-              style={{ width: w0, height: pageH, overflow: 'hidden' }}
+              style={{ width: w0, height: contentH, overflow: 'hidden' }}
             >
               <View
                 style={{
@@ -712,7 +756,7 @@ export function PagedZhihuReader({
       flush();
       return out;
     },
-    [cfg, contentWidth, pageH, resolveNode],
+    [cfg, contentH, contentWidth, resolveNode],
   );
 
   const windowPages: number[] = [];
@@ -721,6 +765,8 @@ export function PagedZhihuReader({
     const to = Math.min(pages.length - 1, index + 1);
     for (let i = from; i <= to; i += 1) windowPages.push(i);
   }
+
+  const incomingY = inkTurnTranslate(turn, turnProgress, pageH);
 
   return (
     <GestureDetector gesture={gesture}>
@@ -733,18 +779,41 @@ export function PagedZhihuReader({
           windowPages.map((pi) => {
             const pageBlocks = pages[pi] || [];
             const isCurrent = pi === index;
-            const top = (pi - index) * pageH;
+            const isIncoming = turn != null && pi === turn.to;
+            const isOutgoing = turn != null && pi === turn.from;
+            // 过渡期间旧页留在原位被盖住，新页从屏外滑入；结束后各自归位
+            const top = isOutgoing ? 0 : (pi - index) * pageH;
+            const zIndex = isIncoming ? 3 : isOutgoing ? 2 : 0;
             return (
-              <View
+              <Animated.View
                 key={pi}
                 pointerEvents={isCurrent ? 'auto' : 'none'}
                 style={[
                   styles.page,
-                  { width: container.w, height: pageH, top },
+                  { width: container.w, height: pageH, top, zIndex },
+                  isIncoming && incomingY != null
+                    ? { transform: [{ translateY: incomingY }] }
+                    : null,
                 ]}
               >
                 {renderPageBlocks(pageBlocks)}
-              </View>
+                <View style={styles.pageFooter} pointerEvents="none">
+                  <Text style={styles.pageFooterText}>
+                    {`— ${pi + 1} / ${pages.length} —`}
+                  </Text>
+                </View>
+                {isIncoming ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.turnEdge,
+                      turn?.dir === 1
+                        ? styles.turnEdgeTop
+                        : styles.turnEdgeBottom,
+                    ]}
+                  />
+                ) : null}
+              </Animated.View>
             );
           })
         ) : container.w > 0 ? (
@@ -813,6 +882,12 @@ export function PagedZhihuReader({
           </>
         ) : null}
 
+        {/* 墨闪刷新：切页瞬间整屏黑幕 */}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.flashCurtain, { opacity: turnFlash }]}
+        />
+
         {ready && pages.length > 0 ? (
           <>
             <Pressable
@@ -842,12 +917,48 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     overflow: 'hidden',
+    backgroundColor: PAPER,
   },
   page: {
     position: 'absolute',
     left: 0,
     paddingHorizontal: H_PADDING,
+    backgroundColor: PAPER,
     overflow: 'hidden',
+  },
+  pageFooter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: PAGE_FOOTER_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageFooterText: {
+    color: '#7A7A7A',
+    fontSize: 11.5,
+    fontWeight: '600',
+    letterSpacing: 1.6,
+    includeFontPadding: false,
+  },
+  turnEdge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: INK,
+  },
+  turnEdgeTop: {
+    top: 0,
+  },
+  turnEdgeBottom: {
+    bottom: 0,
+  },
+  flashCurtain: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: INK,
+    zIndex: 40,
   },
   hint: {
     ...StyleSheet.absoluteFillObject,

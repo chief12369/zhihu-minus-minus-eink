@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  Animated,
   type LayoutChangeEvent,
   Pressable,
   StyleSheet,
@@ -14,6 +15,8 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
+import { INK, PAPER } from '@/constants/inkTheme';
+import { inkTurnTranslate, useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
 
 export interface InkPagerHandle {
@@ -29,6 +32,10 @@ export interface InkPagerRenderInfo {
   /** 当前一屏的高度（dp），页面必须填满这个高度 */
   pageHeight: number;
   isCurrent: boolean;
+  /** 当前页序号（从 0 开始） */
+  index: number;
+  /** 总页数 */
+  total: number;
 }
 
 export interface InkPagerProps<T> {
@@ -72,6 +79,15 @@ function InkPagerInner<T>(
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [index, setIndex] = useState(0);
 
+  // 墨水屏翻页过渡（书页滑动 / 墨闪刷新 / 无动画，可在设置里切换）
+  const {
+    turn,
+    progress: turnProgress,
+    flash: turnFlash,
+    begin: beginTurn,
+    cancel: cancelTurn,
+  } = useInkPageTurn(size.h);
+
   const indexRef = useRef(0);
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
@@ -96,16 +112,25 @@ function InkPagerInner<T>(
     }
   }, []);
 
-  const commit = useCallback((nextIndex: number) => {
-    const list = pagesRef.current;
-    if (nextIndex < 0 || nextIndex >= list.length) return;
-    if (nextIndex === indexRef.current) return;
-    indexRef.current = nextIndex;
-    setIndex(nextIndex);
-    if (nextIndex >= list.length - 2) {
-      onEndReachedRef.current?.();
-    }
-  }, []);
+  const commit = useCallback(
+    (nextIndex: number) => {
+      const list = pagesRef.current;
+      const cur = indexRef.current;
+      if (nextIndex < 0 || nextIndex >= list.length) return;
+      if (nextIndex === cur) return;
+      const dir: 1 | -1 = nextIndex > cur ? 1 : -1;
+      // 动画进行中会被 beginTurn 忽略；此时不推进页码
+      beginTurn(cur, nextIndex, dir, () => {
+        if (indexRef.current === nextIndex) return;
+        indexRef.current = nextIndex;
+        setIndex(nextIndex);
+      });
+      if (nextIndex >= list.length - 2) {
+        onEndReachedRef.current?.();
+      }
+    },
+    [beginTurn],
+  );
 
   const requestFlip = useCallback(
     (dir: 1 | -1) => {
@@ -164,19 +189,21 @@ function InkPagerInner<T>(
     if (firstKey === firstKeyRef.current) return;
     firstKeyRef.current = firstKey;
     clearPending();
+    cancelTurn();
     indexRef.current = 0;
     setIndex(0);
     readyKeysRef.current.clear();
-  }, [firstKey, clearPending]);
+  }, [firstKey, clearPending, cancelTurn]);
 
   // 数据变短时把页码夹回范围内
   useEffect(() => {
     if (indexRef.current >= pages.length && pages.length > 0) {
+      cancelTurn();
       const next = pages.length - 1;
       indexRef.current = next;
       setIndex(next);
     }
-  }, [pages.length]);
+  }, [pages.length, cancelTurn]);
 
   // 清掉已经不在列表里的 key，避免 ready 集合无限增长
   useEffect(() => {
@@ -197,6 +224,7 @@ function InkPagerInner<T>(
     () => ({
       scrollToTop: () => {
         clearPending();
+        cancelTurn();
         if (indexRef.current !== 0) {
           indexRef.current = 0;
           setIndex(0);
@@ -205,7 +233,7 @@ function InkPagerInner<T>(
       getIndex: () => indexRef.current,
       flip: (direction: 1 | -1) => requestFlip(direction),
     }),
-    [clearPending, requestFlip],
+    [cancelTurn, clearPending, requestFlip],
   );
 
   const gesture = usePagingGesture({
@@ -220,6 +248,8 @@ function InkPagerInner<T>(
     for (let i = from; i <= to; i += 1) windowIndices.push(i);
   }
 
+  const incomingY = inkTurnTranslate(turn, turnProgress, size.h);
+
   return (
     <GestureDetector gesture={gesture}>
       <View
@@ -232,28 +262,54 @@ function InkPagerInner<T>(
           if (page === undefined) return null;
           const key = getKey(page, pageIndex);
           const isCurrent = pageIndex === index;
+          const isIncoming = turn != null && pageIndex === turn.to;
+          const isOutgoing = turn != null && pageIndex === turn.from;
+          // 过渡期间：旧页原地不动被新页盖住；新页从屏外滑入后落位
+          const top = isOutgoing ? 0 : (pageIndex - index) * size.h;
+          const zIndex = isIncoming ? 3 : isOutgoing ? 2 : 0;
           return (
-            <View
+            <Animated.View
               key={key}
               pointerEvents={isCurrent ? 'auto' : 'none'}
               onLayout={() => handlePageLayout(key)}
               style={[
                 styles.page,
                 {
-                  top: (pageIndex - index) * size.h,
+                  top,
                   height: size.h,
+                  zIndex,
                 },
+                isIncoming && incomingY != null
+                  ? { transform: [{ translateY: incomingY }] }
+                  : null,
               ]}
             >
               {renderPage(page, pageIndex, {
                 pageHeight: size.h,
                 isCurrent,
+                index: pageIndex,
+                total: pages.length,
               })}
-            </View>
+              {isIncoming ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.turnEdge,
+                    turn?.dir === 1 ? styles.turnEdgeTop : styles.turnEdgeBottom,
+                  ]}
+                />
+              ) : null}
+            </Animated.View>
           );
         })}
 
-        {/* 左侧 32%：上一页 */}
+        {/* 墨闪刷新：整屏黑幕，在切页瞬间压满再退去 */}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.flashCurtain, { opacity: turnFlash }]}
+        />
+
+        {/* 左侧 26%：上一页 */}
         <Pressable
           accessibilityLabel="上一页"
           onPress={() => requestFlip(-1)}
@@ -262,7 +318,7 @@ function InkPagerInner<T>(
             { left: 0, width: '26%', bottom: tapZoneBottomInset },
           ]}
         />
-        {/* 中间 36%：打开当前内容 */}
+        {/* 中间 48%：打开当前内容 */}
         {onCenterPress ? (
           <Pressable
             accessibilityLabel="展开当前内容"
@@ -273,7 +329,7 @@ function InkPagerInner<T>(
             ]}
           />
         ) : null}
-        {/* 右侧 32%：下一页 */}
+        {/* 右侧 26%：下一页 */}
         <Pressable
           accessibilityLabel="下一页"
           onPress={() => requestFlip(1)}
@@ -297,6 +353,7 @@ function InkPagerInner<T>(
         {isRefreshing ? (
           <View pointerEvents="none" style={styles.refreshBadgeWrap}>
             <View style={styles.refreshBadge}>
+              <View style={styles.refreshDot} />
               <Text style={styles.refreshBadgeText}>正在刷新…</Text>
             </View>
           </View>
@@ -312,14 +369,32 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     overflow: 'hidden',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: PAPER,
   },
   page: {
     position: 'absolute',
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: PAPER,
     overflow: 'hidden',
+  },
+  turnEdge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 3,
+    backgroundColor: INK,
+  },
+  turnEdgeTop: {
+    top: 0,
+  },
+  turnEdgeBottom: {
+    bottom: 0,
+  },
+  flashCurtain: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: INK,
+    zIndex: 40,
   },
   tapZone: {
     position: 'absolute',
@@ -344,15 +419,25 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   refreshBadge: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#000000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: PAPER,
+    borderWidth: 1.5,
+    borderColor: INK,
     paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingVertical: 7,
+  },
+  refreshDot: {
+    width: 8,
+    height: 8,
+    backgroundColor: INK,
+    marginRight: 8,
   },
   refreshBadgeText: {
-    color: '#000000',
+    color: INK,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    includeFontPadding: false,
   },
 });

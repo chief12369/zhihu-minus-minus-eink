@@ -420,42 +420,48 @@ export default function ArticleDetail() {
       {/* Hide native header */}
       <Stack.Screen options={{ headerShown: false, title: '正文' }} />
 
-      {/* Floating Header Bar */}
+      {/* Ink Header Bar：纸白报头 + 一道墨线 */}
       <View
         className="flex-row items-center justify-between px-2.5 absolute left-0 right-0 z-50"
         style={{
           top: 0,
           paddingTop: insets.top,
-          height: 56 + insets.top,
-          backgroundColor: 'transparent',
+          height: 52 + insets.top,
+          backgroundColor: '#FFFFFF',
+          borderBottomWidth: 1.5,
+          borderBottomColor: '#000000',
         }}
         pointerEvents="box-none"
       >
         <BouncyButton
           onPress={() => router.back()}
-          className="w-10 h-10 justify-center items-center z-50 rounded-full"
+          className="w-10 h-10 justify-center items-center z-50"
         >
-          <Ionicons name="chevron-back" size={28} color={textColor} />
+          <Ionicons name="chevron-back" size={26} color="#000000" />
         </BouncyButton>
 
-        <View className="flex-1" />
+        <Text
+          numberOfLines={1}
+          className="flex-1 text-center text-[16px] font-bold mx-2"
+          style={{ color: '#000000', fontFamily: 'serif' }}
+        >
+          {data?.title || (isDaily ? '知乎日报' : '文章')}
+        </Text>
 
         <BouncyButton
           onPress={() => setIsSharing(true)}
-          className="w-10 h-10 justify-center items-center z-50 rounded-full"
+          className="w-10 h-10 justify-center items-center z-50"
         >
-          <Ionicons name="share-outline" size={24} color={textColor} />
+          <Ionicons name="share-outline" size={22} color="#000000" />
         </BouncyButton>
       </View>
 
       <View
         className="flex-1"
         style={{
-          backgroundColor: isDark
-            ? 'rgba(34, 34, 34, 0.85)'
-            : 'rgba(255, 255, 255, 0.9)',
-          paddingTop: insets.top + (isDaily ? 52 : 60),
-          paddingBottom: (isDaily ? 24 : 96) + insets.bottom,
+          backgroundColor: isDark ? '#141414' : '#FFFFFF',
+          paddingTop: insets.top + 58,
+          paddingBottom: (isDaily ? 24 : 76) + insets.bottom,
         }}
       >
         <PagedZhihuReader
@@ -468,82 +474,71 @@ export default function ArticleDetail() {
         />
       </View>
 
-      {/* Floating Footer Actions for Standard Articles */}
+      {/* 书页页脚式操作条（纸白底 + 顶部墨线） */}
       {!isDaily && (
         <View
-          className="absolute left-5 right-5 z-[1000]"
-          style={[
-            !isDark && {
-              shadowColor: Colors.light.shadow,
-              shadowOffset: { width: 0, height: 10 },
-              shadowOpacity: 0.1,
-              shadowRadius: 20,
-              elevation: 10,
-            },
-            { bottom: insets.bottom + 10 },
-          ]}
+          className="absolute left-0 right-0 z-[1000]"
+          style={{
+            bottom: 0,
+            backgroundColor: '#FFFFFF',
+            borderTopWidth: 1.5,
+            borderTopColor: '#000000',
+            paddingBottom: insets.bottom,
+          }}
         >
-          <BlurView
-            intensity={130}
-            tint={isDark ? 'dark' : 'light'}
-            className="rounded-[32px] overflow-hidden h-16"
-            style={{
-              backgroundColor: isDark
-                ? 'rgba(26,26,26,0.8)'
-                : 'rgba(255,255,255,0.85)',
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: 'rgba(150,150,150,0.1)',
-            }}
+          <View
+            className="flex-row items-center px-5 bg-transparent"
+            style={{ height: 58 }}
           >
-            <View className="flex-row items-center px-5 h-full bg-transparent">
-              <View className="flex-row items-center bg-transparent">
-                <LikeButton
-                  id={id as string}
-                  count={data.voteup_count ?? 0}
-                  voted={data.relationship?.voting === 1 ? 1 : 0}
-                  type="articles"
-                  variant="minimal"
-                />
-                <View className="w-2.5 bg-transparent" />
-                <DownvoteButton
-                  id={id as string}
-                  voted={data.relationship?.voting}
-                  type="articles"
-                  variant="minimal"
-                />
-              </View>
-              <View className="flex-1 flex-row justify-end items-center bg-transparent">
-                <BouncyButton
-                  className="items-center justify-center ml-3 p-2 flex-row rounded-full bg-transparent"
-                  onPress={() => router.push(`/comments/${id}?type=article`)}
-                >
-                  <ThemedIcon
-                    name="chatbubble-outline"
-                    size={24}
-                    colorType="secondary"
-                  />
-                  {data.comment_count > 0 && (
-                    <Text
-                      type="secondary"
-                      className="ml-1 text-[13px] font-medium"
-                    >
-                      {data.comment_count}
-                    </Text>
-                  )}
-                </BouncyButton>
-                <BouncyButton
-                  className="items-center justify-center ml-3 p-2 flex-row rounded-full bg-transparent"
-                  onPress={() => setMenuVisible(true)}
-                >
-                  <ThemedIcon
-                    name="ellipsis-horizontal"
-                    size={24}
-                    colorType="secondary"
-                  />
-                </BouncyButton>
-              </View>
+            <View className="flex-row items-center bg-transparent">
+              <LikeButton
+                id={id as string}
+                count={data.voteup_count ?? 0}
+                voted={data.relationship?.voting === 1 ? 1 : 0}
+                type="articles"
+                variant="minimal"
+              />
+              <View className="w-2.5 bg-transparent" />
+              <DownvoteButton
+                id={id as string}
+                voted={data.relationship?.voting}
+                type="articles"
+                variant="minimal"
+              />
             </View>
-          </BlurView>
+            <View className="flex-1 flex-row justify-end items-center bg-transparent">
+              <BouncyButton
+                className="items-center justify-center ml-3 p-2 flex-row bg-transparent"
+                style={{ borderRadius: 99 }}
+                onPress={() => router.push(`/comments/${id}?type=article`)}
+              >
+                <ThemedIcon
+                  name="chatbubble-outline"
+                  size={24}
+                  colorType="secondary"
+                />
+                {data.comment_count > 0 && (
+                  <Text
+                    type="secondary"
+                    className="ml-1 text-[13px] font-medium"
+                  >
+                    {data.comment_count}
+                  </Text>
+                )}
+              </BouncyButton>
+              <BouncyButton
+                className="items-center justify-center ml-3 p-2 flex-row bg-transparent"
+                style={{ borderRadius: 99 }}
+                onPress={() => setMenuVisible(true)}
+              >
+                <ThemedIcon
+                  name="ellipsis-horizontal"
+                  size={24}
+                  colorType="secondary"
+                />
+              </BouncyButton>
+            </View>
+          </View>
         </View>
       )}
 

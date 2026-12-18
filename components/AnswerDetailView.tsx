@@ -1,13 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  StyleSheet,
-} from 'react-native';
+import { ActivityIndicator, Alert } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type AnswerDetail, deleteAnswer, getAnswer } from '@/api/zhihu';
@@ -214,12 +209,17 @@ export const AnswerDetailView = ({
           className="w-11 h-11 rounded-full"
         />
         <View className="ml-3 flex-1 bg-transparent">
-          <Text className="text-[16px] font-bold" numberOfLines={1}>
+          <Text
+            className="text-[16px] font-bold"
+            style={{ fontFamily: 'serif', color: '#000000' }}
+            numberOfLines={1}
+          >
             {answer?.author?.name}
           </Text>
           <Text
             type="secondary"
             className="text-[13px] mt-0.5"
+            style={{ color: '#666666' }}
             numberOfLines={1}
           >
             {answer?.author?.headline}
@@ -227,15 +227,12 @@ export const AnswerDetailView = ({
         </View>
       </BouncyButton>
       <BouncyButton
-        className="px-[15px] py-1.5 rounded-[20px]"
+        className="px-[15px] py-1.5"
         style={[
+          { borderWidth: 1.5, borderColor: '#000000', borderRadius: 0 },
           !answer?.author?.is_following
-            ? { backgroundColor: primaryTransparent }
-            : {
-                backgroundColor: 'transparent',
-                borderWidth: 1,
-                borderColor: Colors[colorScheme].border,
-              },
+            ? { backgroundColor: '#000000' }
+            : { backgroundColor: 'transparent' },
         ]}
         onPress={() => followMutation.mutate()}
         disabled={followMutation.isPending}
@@ -243,9 +240,10 @@ export const AnswerDetailView = ({
         <Text
           className="text-sm font-bold"
           style={[
+            { letterSpacing: 1 },
             answer?.author?.is_following
-              ? { color: Colors[colorScheme].textSecondary }
-              : { color: primaryColor },
+              ? { color: '#555555' }
+              : { color: '#FFFFFF' },
           ]}
         >
           {answer?.author?.is_following ? '已关注' : '关注'}
@@ -266,8 +264,8 @@ export const AnswerDetailView = ({
       <Text
         style={{
           fontSize: 12,
-          color: Colors[colorScheme].textSecondary,
-          opacity: 0.65,
+          color: '#666666',
+          letterSpacing: 0.3,
         }}
       >
         {[
@@ -288,20 +286,12 @@ export const AnswerDetailView = ({
   );
 
   return (
-    <View
-      className="flex-1"
-      style={{
-        backgroundColor:
-          colorScheme === 'dark'
-            ? 'rgba(34, 34, 34, 0.85)'
-            : 'rgba(255,255,255,0.9)',
-      }}
-    >
+    <View className="flex-1" style={{ backgroundColor: '#FFFFFF' }}>
       <View
         className="flex-1"
         style={{
-          paddingTop: insets.top + 76,
-          paddingBottom: 84 + insets.bottom,
+          paddingTop: insets.top + 78,
+          paddingBottom: 76 + insets.bottom,
         }}
       >
         {queryLoading && !answer ? (
@@ -351,85 +341,74 @@ export const AnswerDetailView = ({
         )}
       </View>
 
-      {/* Footer Actions */}
+      {/* Footer Actions：书页页脚式操作条（纸白底 + 顶部墨线） */}
       <View
-        className="absolute left-5 right-5 z-[1000]"
-        style={[
-          colorScheme === 'light' && {
-            shadowColor: Colors.light.shadow,
-            shadowOffset: { width: 0, height: 10 },
-            shadowOpacity: 0.1,
-            shadowRadius: 20,
-            elevation: 10,
-          },
-          { bottom: insets.bottom },
-        ]}
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 1000,
+          backgroundColor: '#FFFFFF',
+          borderTopWidth: 1.5,
+          borderTopColor: '#000000',
+          paddingBottom: insets.bottom,
+        }}
       >
-        <BlurView
-          intensity={130}
-          tint={colorScheme === 'dark' ? 'dark' : 'light'}
-          className="rounded-[32px] overflow-hidden h-16"
-          style={{
-            backgroundColor:
-              colorScheme === 'dark'
-                ? 'rgba(26,26,26,0.8)'
-                : 'rgba(255,255,255,0.85)',
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: 'rgba(150,150,150,0.1)',
-          }}
+        <View
+          className="flex-row items-center px-5 bg-transparent"
+          style={{ height: 58 }}
         >
-          <View className="flex-row items-center px-5 h-full bg-transparent">
-            <View className="flex-row items-center bg-transparent">
-              <LikeButton
-                id={answer?.id ?? ''}
-                count={answer?.voteup_count ?? 0}
-                voted={
-                  answer?.relationship?.voting ??
-                  (answer?.reaction?.relation?.vote === 'UP' ? 1 : 0)
-                }
-                variant="minimal"
-              />
-              <View className="w-2.5 bg-transparent" />
-              <DownvoteButton
-                id={answer?.id ?? ''}
-                voted={answer?.relationship?.voting}
-                variant="minimal"
-              />
-            </View>
-            <View className="flex-1 flex-row justify-end items-center bg-transparent">
-              <BouncyButton
-                className="items-center justify-center ml-3 p-2 flex-row bg-transparent"
-                style={{ borderRadius: 99 }}
-                onPress={() => router.push(`/comments/${id}?type=answer`)}
-              >
-                <ThemedIcon
-                  name="chatbubble-outline"
-                  size={24}
-                  colorType="secondary"
-                />
-                {(answer?.comment_count ?? 0) > 0 && (
-                  <Text
-                    type="secondary"
-                    className="ml-1 text-[13px] font-medium"
-                  >
-                    {answer?.comment_count}
-                  </Text>
-                )}
-              </BouncyButton>
-              <BouncyButton
-                className="items-center justify-center ml-3 p-2 flex-row bg-transparent"
-                style={{ borderRadius: 99 }}
-                onPress={() => setMenuVisible(true)}
-              >
-                <ThemedIcon
-                  name="ellipsis-horizontal"
-                  size={24}
-                  colorType="secondary"
-                />
-              </BouncyButton>
-            </View>
+          <View className="flex-row items-center bg-transparent">
+            <LikeButton
+              id={answer?.id ?? ''}
+              count={answer?.voteup_count ?? 0}
+              voted={
+                answer?.relationship?.voting ??
+                (answer?.reaction?.relation?.vote === 'UP' ? 1 : 0)
+              }
+              variant="minimal"
+            />
+            <View className="w-2.5 bg-transparent" />
+            <DownvoteButton
+              id={answer?.id ?? ''}
+              voted={answer?.relationship?.voting}
+              variant="minimal"
+            />
           </View>
-        </BlurView>
+          <View className="flex-1 flex-row justify-end items-center bg-transparent">
+            <BouncyButton
+              className="items-center justify-center ml-3 p-2 flex-row bg-transparent"
+              style={{ borderRadius: 99 }}
+              onPress={() => router.push(`/comments/${id}?type=answer`)}
+            >
+              <ThemedIcon
+                name="chatbubble-outline"
+                size={24}
+                colorType="secondary"
+              />
+              {(answer?.comment_count ?? 0) > 0 && (
+                <Text
+                  type="secondary"
+                  className="ml-1 text-[13px] font-medium"
+                >
+                  {answer?.comment_count}
+                </Text>
+              )}
+            </BouncyButton>
+            <BouncyButton
+              className="items-center justify-center ml-3 p-2 flex-row bg-transparent"
+              style={{ borderRadius: 99 }}
+              onPress={() => setMenuVisible(true)}
+            >
+              <ThemedIcon
+                name="ellipsis-horizontal"
+                size={24}
+                colorType="secondary"
+              />
+            </BouncyButton>
+          </View>
+        </View>
       </View>
 
       <ShareMenu

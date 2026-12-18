@@ -10,8 +10,6 @@ import { recordReadHistory } from '@/api/zhihu/history';
 import { AnswerDetailView } from '@/components/AnswerDetailView';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, View } from '@/components/Themed';
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
 import {
   getNeighborAnswerIds,
   RICH_CONTENT_STALE_TIME,
@@ -45,10 +43,8 @@ export function InlineDetailOverlay({
 }: InlineDetailOverlayProps) {
   const insets = useSafeAreaInsets();
   const routeFocused = useIsFocused();
-  const colorScheme = useColorScheme();
   const queryClient = useQueryClient();
   const enableBrowseHistory = useSettingsStore((s) => s.enableBrowseHistory);
-  const textColor = Colors[colorScheme].text;
 
   // 左右滑动切换同一问题下的回答：内嵌模式下自己维护当前回答 ID
   const [activeId, setActiveId] = useState(target.id);
@@ -153,7 +149,7 @@ export function InlineDetailOverlay({
   }, [onClose]);
 
   return (
-    <View style={[styles.root, { backgroundColor: Colors[colorScheme].background }]}>
+    <View style={styles.root}>
       <AnswerDetailView
         id={activeId}
         questionId={questionId}
@@ -164,23 +160,19 @@ export function InlineDetailOverlay({
         onExitNext={onExitNext}
       />
 
-      {/* 顶部返回 + 问题标题 */}
+      {/* 墨刊式页眉：返回 + 问题标题，底部一道墨线 */}
       <View
         pointerEvents="box-none"
-        style={[styles.topBar, { paddingTop: insets.top + 6 }]}
+        style={[styles.topBar, { paddingTop: insets.top + 4 }]}
       >
         <BouncyButton
           accessibilityLabel="返回上一页"
           onPress={onClose}
-          className="w-10 h-10 justify-center items-center rounded-full"
+          style={styles.backBtn}
         >
-          <Ionicons name="chevron-back" size={28} color={textColor} />
+          <Ionicons name="chevron-back" size={26} color="#000000" />
         </BouncyButton>
-        <Text
-          numberOfLines={1}
-          className="flex-1 text-[15px] font-bold mx-1"
-          style={{ color: textColor }}
-        >
+        <Text numberOfLines={1} style={styles.topTitle}>
           {target.title || ''}
         </Text>
       </View>
@@ -208,6 +200,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 2000,
     elevation: 30,
+    backgroundColor: '#FFFFFF',
   },
   topBar: {
     position: 'absolute',
@@ -217,6 +210,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 6,
-    paddingBottom: 6,
+    paddingBottom: 8,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#000000',
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 2,
+  },
+  topTitle: {
+    flex: 1,
+    color: '#000000',
+    fontFamily: 'serif',
+    fontSize: 16.5,
+    fontWeight: 'bold',
+    includeFontPadding: false,
   },
 });

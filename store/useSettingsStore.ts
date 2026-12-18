@@ -2,6 +2,10 @@ import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { colors } from '@/constants/designTokens';
+import {
+  isValidInkTurnMode,
+  type InkTurnMode,
+} from '@/constants/inkTheme';
 import type {
   ReadingBackground,
   SurfaceStyle,
@@ -130,6 +134,9 @@ export interface AppSettings {
   /** 推荐请求的 ad_interval 值 */
   recommendRequestAdInterval: number;
 
+  /** 墨水屏整屏翻页动效：书页滑动 / 墨闪刷新 / 无动画 */
+  inkTurnMode: InkTurnMode;
+
   // —— 本地内容过滤（见 utils/feedFilter.ts）——
   /** 过滤总开关。默认关：行为改变型功能不在升级后静默生效。 */
   enableLocalFeedFilter: boolean;
@@ -193,6 +200,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   recommendRequestIncludeDesktop: true,
   recommendRequestIncludeAdInterval: true,
   recommendRequestAdInterval: DEFAULT_RECOMMEND_AD_INTERVAL,
+  inkTurnMode: 'slide',
   enableLocalFeedFilter: false,
   filterMode: 'collapse',
   filterShowReason: true,
@@ -255,6 +263,9 @@ export const useSettingsStore = create<SettingsState>()(
           nextSettings.recommendRequestAdInterval = sanitizeRecommendAdInterval(
             nextSettings.recommendRequestAdInterval,
           );
+          if (!isValidInkTurnMode(nextSettings.inkTurnMode)) {
+            nextSettings.inkTurnMode = 'slide';
+          }
           // 兜底：过滤 union 字段写入非枚举值时退回默认
           if (!isValidFilterMode(nextSettings.filterMode)) {
             nextSettings.filterMode = 'collapse';
@@ -385,6 +396,11 @@ export const useSettingsStore = create<SettingsState>()(
           typeof persistedState.recommendRequestIncludeAdInterval === 'boolean'
             ? persistedState.recommendRequestIncludeAdInterval
             : true;
+        persistedState.inkTurnMode = isValidInkTurnMode(
+          persistedState.inkTurnMode,
+        )
+          ? persistedState.inkTurnMode
+          : 'slide';
         persistedState.recommendRequestAdInterval = sanitizeRecommendAdInterval(
           persistedState.recommendRequestAdInterval,
         );

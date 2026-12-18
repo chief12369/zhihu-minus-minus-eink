@@ -24,6 +24,7 @@ import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
 import { designTokens } from '@/constants/designTokens';
+import { INK_TURN_MODES } from '@/constants/inkTheme';
 import {
   READING_BACKGROUND_OPTIONS,
   SURFACE_STYLE_OPTIONS,
@@ -66,6 +67,7 @@ export default function AppearanceSettings() {
     pressOpacity,
     pressScale,
     androidFeedbackType,
+    inkTurnMode,
     updateSettings,
     resetSettings,
     localCityName,
@@ -417,6 +419,59 @@ export default function AppearanceSettings() {
               })}
             </RNView>
           </SettingItem>
+        </Section>
+
+        {/* 3.5 墨水屏翻页动效 */}
+        <Section title="墨水屏翻页" colorScheme={colorScheme}>
+          <SettingItem
+            label="翻页动效"
+            icon="book-outline"
+            colorScheme={colorScheme}
+          >
+            <RNView style={styles.optionRow}>
+              {INK_TURN_MODES.map((option) => {
+                const isSelected = inkTurnMode === option.value;
+                return (
+                  <BouncyButton
+                    key={option.value}
+                    onPress={() =>
+                      updateSettings({ inkTurnMode: option.value })
+                    }
+                    style={[
+                      styles.optionChip,
+                      {
+                        backgroundColor: Colors[colorScheme].backgroundTertiary,
+                      },
+                      isSelected && { backgroundColor: '#000000' },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.optionChipText,
+                        isSelected && { color: '#FFFFFF', fontWeight: 'bold' },
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </BouncyButton>
+                );
+              })}
+            </RNView>
+          </SettingItem>
+          <RNView style={styles.inkTurnHintBox}>
+            <Text
+              style={[
+                styles.inkTurnHintText,
+                { color: Colors[colorScheme].textSecondary },
+              ]}
+            >
+              {
+                (INK_TURN_MODES.find((m) => m.value === inkTurnMode) ??
+                  INK_TURN_MODES[0]).hint
+              }
+              {'\n'}10fps 墨水屏建议用「书页滑动」或「无动画」；「墨闪刷新」会整屏闪黑一下，但能顺带清掉文字残影。
+            </Text>
+          </RNView>
         </Section>
 
         {/* 4. 按压反馈 */}
@@ -1150,6 +1205,15 @@ const styles = StyleSheet.create({
   },
   optionChipText: {
     fontSize: 13,
+  },
+  inkTurnHintBox: {
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    backgroundColor: 'transparent',
+  },
+  inkTurnHintText: {
+    fontSize: 12,
+    lineHeight: 18,
   },
   tabGrid: {
     flexDirection: 'row',

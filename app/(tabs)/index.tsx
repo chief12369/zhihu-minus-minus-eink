@@ -7,7 +7,6 @@ import {
   useInfiniteQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { BlurView } from 'expo-blur';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, {
   useCallback,
@@ -16,12 +15,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {
-  ActivityIndicator,
-  Platform,
-  StyleSheet,
-  useWindowDimensions,
-} from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions } from 'react-native';
 import PagerView, {
   type PagerViewOnPageScrollEvent,
 } from 'react-native-pager-view';
@@ -62,16 +56,14 @@ import { InkPager, type InkPagerHandle } from '@/components/InkPager';
 import {
   extractFeedBody,
   FeedInkPage,
+  InkEmptyState,
   type InkFeedModel,
   openFeedItemDetail,
   openHotItemDetail,
 } from '@/components/InkPages';
 import { PullToRefresh } from '@/components/PullToRefresh';
-import { QueryErrorView } from '@/components/QueryErrorView';
 import { RecentMoments } from '@/components/RecentMoments';
 import { Text, useThemeColor, View } from '@/components/Themed';
-import { useColorScheme } from '@/components/useColorScheme';
-import Colors from '@/constants/Colors';
 import { hasReusableAnswerDetail } from '@/features/rich-content';
 import { useCollapsibleChromeScroll } from '@/hooks/useCollapsibleChromeScroll';
 import {
@@ -157,11 +149,9 @@ const MIN_REFRESH_INDICATOR_MS = 500;
 
 export default function HomeScreen() {
   const { width: windowWidth } = useWindowDimensions();
-  const containerWidth = Math.min(windowWidth - 40, 500);
 
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
-  const colorScheme = useColorScheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string }>();
   const { visibleTabs, defaultTab, localCityName, useNativeIOSBottomTabs } =
@@ -189,8 +179,9 @@ export default function HomeScreen() {
     const hasProfile = currentTabs.includes('profile');
     const totalBottomIcons =
       (homeTabsCount > 0 ? 1 : 0) + (hasPublish ? 1 : 0) + (hasProfile ? 1 : 0);
-    return containerWidth / (totalBottomIcons || 1) - 20;
-  }, [currentTabs, homeTabsCount, containerWidth]);
+    // 底部导航改为贴边的整宽「书页页脚」，宽度按整屏算
+    return windowWidth / (totalBottomIcons || 1) - 20;
+  }, [currentTabs, homeTabsCount, windowWidth]);
 
   // 计算初始页码
   const initialPageIndex = useMemo(() => {
@@ -221,10 +212,6 @@ export default function HomeScreen() {
   );
   const { cookies } = useAuthStore();
 
-  const tintColor = useThemeColor({}, 'primary');
-  const textColor = useThemeColor({}, 'text');
-  const secondaryTextColor = useThemeColor({}, 'textSecondary');
-  const indicatorBgColor = useThemeColor({}, 'primary_26');
   const [currentPage, setCurrentPage] = useState(initialPageIndex);
   const [guestCookieReady, setGuestCookieReady] = useState(false);
 
@@ -407,7 +394,7 @@ export default function HomeScreen() {
     // 底部导航栏总图标数 (首页算一个)
     const totalBottomIcons =
       (homeTabsCount > 0 ? 1 : 0) + (hasPublish ? 1 : 0) + (hasProfile ? 1 : 0);
-    const iconWidth = containerWidth / (totalBottomIcons || 1);
+    const iconWidth = windowWidth / (totalBottomIcons || 1);
 
     // 构建插值映射表
     const inputRange: number[] = [];
@@ -519,195 +506,144 @@ export default function HomeScreen() {
         })}
       </AnimatedPagerView>
 
-      {/* 2. 顶部 Tab 导航 (Home 专属) */}
+      {/* 2. 顶部墨刊报头 (Home 专属)：印章 + 滑动墨线 + 搜索 */}
       <Animated.View
-        style={[
-          styles.topNavContainer,
-          colorScheme === 'light' && styles.lightTranslucentShadow,
-          { top: insets.top },
-          topNavAnimStyle,
-        ]}
+        style={[styles.topNavContainer, { top: insets.top }, topNavAnimStyle]}
       >
-        <BlurView
-          intensity={100}
-          tint={colorScheme === 'dark' ? 'dark' : 'light'}
-          style={[
-            styles.blurWrapper,
-            {
-              backgroundColor:
-                colorScheme === 'dark'
-                  ? 'rgba(0,0,0,0.7)'
-                  : 'rgba(255,255,255,0.85)',
-            },
-          ]}
-        >
-          <View style={styles.topNav}>
-            <View
-              style={{
-                flexDirection: 'row',
-                flex: 1,
-                backgroundColor: 'transparent',
-                alignItems: 'center',
-                position: 'relative',
-              }}
-            >
-              <Animated.View
-                style={[
-                  styles.topPill,
-                  { backgroundColor: indicatorBgColor },
-                  topIndicatorStyle,
-                ]}
-              />
-              {currentTabs
-                .filter((t) => !['publish', 'profile'].includes(t))
-                .map((tab, index) => {
-                  const labels: Record<string, string> = {
-                    following: '关注',
-                    recommend: '推荐',
-                    local: localCityName || '同城',
-                    hot: '热榜',
-                    daily: '日报',
-                  };
-                  return (
-                    <BouncyButton
-                      key={tab}
-                      onPress={() => handleTabPress(index)}
-                      style={[
-                        styles.navItem,
-                        { width: 54, paddingHorizontal: 0 },
-                      ]}
-                    >
-                      <TopTabLabel
-                        index={index}
-                        label={labels[tab]}
-                        scrollX={scrollX}
-                        activeColor={tintColor}
-                        inactiveColor={secondaryTextColor}
-                      />
-                    </BouncyButton>
-                  );
-                })}
-            </View>
-            <BouncyButton
-              onPress={() => router.push('/search')}
-              style={styles.searchBtn}
-            >
-              <Ionicons name="search" size={22} color={textColor} />
-            </BouncyButton>
+        <View style={styles.topNav}>
+          <View style={styles.brandSeal}>
+            <Text style={styles.brandSealText}>知</Text>
           </View>
-        </BlurView>
+          <View style={styles.topTabs}>
+            <Animated.View style={[styles.topPill, topIndicatorStyle]} />
+            {currentTabs
+              .filter((t) => !['publish', 'profile'].includes(t))
+              .map((tab, index) => {
+                const labels: Record<string, string> = {
+                  following: '关注',
+                  recommend: '推荐',
+                  local: localCityName || '同城',
+                  hot: '热榜',
+                  daily: '日报',
+                };
+                return (
+                  <BouncyButton
+                    key={tab}
+                    onPress={() => handleTabPress(index)}
+                    style={styles.navItem}
+                  >
+                    <TopTabLabel
+                      index={index}
+                      label={labels[tab]}
+                      scrollX={scrollX}
+                      activeColor="#000000"
+                      inactiveColor="#8E8E8E"
+                    />
+                  </BouncyButton>
+                );
+              })}
+          </View>
+          <BouncyButton
+            onPress={() => router.push('/search')}
+            style={styles.searchBtn}
+          >
+            <Ionicons name="search" size={22} color="#000000" />
+          </BouncyButton>
+        </View>
       </Animated.View>
 
       {!nativeIOSBottomTabs && (
-        /* 3. 底部悬浮导航栏 (Custom TabBar) */
+        /* 3. 底部书页页脚导航 (Custom TabBar)：整宽贴边，顶部一道墨线 */
         <Animated.View
           style={[
             styles.bottomBarContainer,
-            colorScheme === 'light' && styles.lightTranslucentShadow,
-            { bottom: insets.bottom, width: containerWidth },
+            {
+              height: BOTTOM_NAV_HEIGHT + insets.bottom,
+              paddingBottom: insets.bottom,
+            },
             bottomNavAnimStyle,
           ]}
         >
-          <BlurView
-            intensity={130}
-            tint={colorScheme === 'dark' ? 'dark' : 'light'}
-            style={[
-              styles.bottomBlur,
-              {
-                backgroundColor:
-                  colorScheme === 'dark'
-                    ? 'rgba(0,0,0,0.7)'
-                    : 'rgba(255,255,255,0.85)',
-              },
-            ]}
-          >
-            <View style={styles.bottomNavItems}>
-              {/* 联动指示器 */}
-              <Animated.View
-                style={[
-                  styles.bottomIndicator,
-                  {
-                    backgroundColor: indicatorBgColor,
-                    width: bottomCapsuleWidth,
-                  },
-                  bottomIndicatorStyle,
-                ]}
+          <View style={styles.bottomNavItems}>
+            {/* 联动指示器：选中项下方的短墨线 */}
+            <Animated.View
+              style={[
+                styles.bottomIndicator,
+                { width: bottomCapsuleWidth },
+                bottomIndicatorStyle,
+              ]}
+            />
+
+            {currentTabs.some((t) => !['publish', 'profile'].includes(t)) && (
+              <BottomTabIcon
+                isScrollTop={
+                  currentPage <
+                    currentTabs.filter(
+                      (t) => !['publish', 'profile'].includes(t),
+                    ).length && scrolledTabs[currentPage]
+                }
+                icon={
+                  currentPage <
+                  currentTabs.filter(
+                    (t) => !['publish', 'profile'].includes(t),
+                  ).length
+                    ? 'home'
+                    : 'home-outline'
+                }
+                active={
+                  currentPage <
+                  currentTabs.filter(
+                    (t) => !['publish', 'profile'].includes(t),
+                  ).length
+                }
+                onPress={handleHomeTabPress}
+                color={
+                  currentPage <
+                  currentTabs.filter(
+                    (t) => !['publish', 'profile'].includes(t),
+                  ).length
+                    ? '#000000'
+                    : '#8E8E8E'
+                }
+                width={bottomCapsuleWidth}
               />
+            )}
 
-              {currentTabs.some((t) => !['publish', 'profile'].includes(t)) && (
-                <BottomTabIcon
-                  // 判断逻辑：当前在首页区域且当前子 Tab 有滚动
-                  isScrollTop={
-                    currentPage <
-                      currentTabs.filter(
-                        (t) => !['publish', 'profile'].includes(t),
-                      ).length && scrolledTabs[currentPage]
-                  }
-                  icon={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                      ? 'home'
-                      : 'home-outline'
-                  }
-                  active={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                  }
-                  onPress={handleHomeTabPress}
-                  color={
-                    currentPage <
-                    currentTabs.filter(
-                      (t) => !['publish', 'profile'].includes(t),
-                    ).length
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
-                  width={bottomCapsuleWidth}
-                />
-              )}
+            {currentTabs.includes('publish') && (
+              <BottomTabIcon
+                icon={
+                  currentTabs[currentPage] === 'publish' ? 'add-circle' : 'add'
+                }
+                active={currentTabs[currentPage] === 'publish'}
+                onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
+                color={
+                  currentTabs[currentPage] === 'publish'
+                    ? '#000000'
+                    : '#8E8E8E'
+                }
+                size={currentTabs[currentPage] === 'publish' ? 28 : 24}
+                width={bottomCapsuleWidth}
+              />
+            )}
 
-              {currentTabs.includes('publish') && (
-                <BottomTabIcon
-                  icon={
-                    currentTabs[currentPage] === 'publish'
-                      ? 'add-circle'
-                      : 'add'
-                  }
-                  active={currentTabs[currentPage] === 'publish'}
-                  onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
-                  color={
-                    currentTabs[currentPage] === 'publish'
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
-                  size={currentTabs[currentPage] === 'publish' ? 28 : 24}
-                  width={bottomCapsuleWidth}
-                />
-              )}
-
-              {currentTabs.includes('profile') && (
-                <BottomTabIcon
-                  icon={
-                    currentTabs[currentPage] === 'profile'
-                      ? 'person'
-                      : 'person-outline'
-                  }
-                  active={currentTabs[currentPage] === 'profile'}
-                  onPress={() => handleTabPress(currentTabs.indexOf('profile'))}
-                  color={
-                    currentTabs[currentPage] === 'profile'
-                      ? tintColor
-                      : Colors[colorScheme].textSecondary
-                  }
-                  width={bottomCapsuleWidth}
-                />
-              )}
-            </View>
-          </BlurView>
+            {currentTabs.includes('profile') && (
+              <BottomTabIcon
+                icon={
+                  currentTabs[currentPage] === 'profile'
+                    ? 'person'
+                    : 'person-outline'
+                }
+                active={currentTabs[currentPage] === 'profile'}
+                onPress={() => handleTabPress(currentTabs.indexOf('profile'))}
+                color={
+                  currentTabs[currentPage] === 'profile'
+                    ? '#000000'
+                    : '#8E8E8E'
+                }
+                width={bottomCapsuleWidth}
+              />
+            )}
+          </View>
         </Animated.View>
       )}
       {!cookies && !guestCookieReady && (
@@ -1401,12 +1337,24 @@ const FeedList = React.forwardRef<
           style={{
             flex: 1,
             backgroundColor: '#FFFFFF',
-            paddingTop: insets.top + TOP_NAV_HEIGHT + 80,
+            paddingTop: insets.top + TOP_NAV_HEIGHT + 120,
             alignItems: 'center',
           }}
         >
-          <Text style={{ color: '#000000', fontSize: 15, fontWeight: '700' }}>
-            正在加载…
+          <View
+            style={{ width: 14, height: 14, backgroundColor: '#000000' }}
+          />
+          <Text
+            style={{
+              color: '#000000',
+              fontFamily: 'serif',
+              fontSize: 16,
+              fontWeight: '700',
+              letterSpacing: 3,
+              marginTop: 14,
+            }}
+          >
+            正在排版…
           </Text>
         </View>
       );
@@ -1418,22 +1366,28 @@ const FeedList = React.forwardRef<
           style={{
             flex: 1,
             backgroundColor: '#FFFFFF',
-            paddingTop: insets.top + TOP_NAV_HEIGHT + 80,
-            alignItems: 'center',
+            paddingTop: insets.top + TOP_NAV_HEIGHT + 70,
             paddingHorizontal: 24,
           }}
         >
           {isError ? (
-            <QueryErrorView
-              message="Feed 加载失败"
-              onRetry={() => void refetch()}
+            <InkEmptyState
+              icon="cloud-offline-outline"
+              title="信号好像断了"
+              hint="连上网络后，点下面重新加载。"
+              actionLabel="重新加载"
+              onAction={() => void refetch()}
             />
           ) : (
-            <Text style={{ color: '#000000', fontSize: 15, fontWeight: '700' }}>
-              {isRefreshing || isRefetching
-                ? '正在刷新…'
-                : '暂无内容，点屏幕左侧可刷新'}
-            </Text>
+            <InkEmptyState
+              icon="book-outline"
+              title={
+                isRefreshing || isRefetching ? '正在刷新…' : '暂时没有内容'
+              }
+              hint="点屏幕左侧可以刷新当前频道。"
+              actionLabel="刷新"
+              onAction={() => void refetch()}
+            />
           )}
         </View>
       );
@@ -1451,7 +1405,7 @@ const FeedList = React.forwardRef<
         }}
         tapZoneBottomInset={tapZoneBottomInset}
         onCenterPress={handleCenterPress}
-        renderPage={(item) => {
+        renderPage={(item, pageIndex, info) => {
           if (isCollapsedGroup(item)) {
             return (
               <FeedInkPage
@@ -1465,6 +1419,8 @@ const FeedList = React.forwardRef<
                 topPadding={pageTopPadding}
                 bottomPadding={pageBottomPadding}
                 onCollapsedPress={(group) => toggleCollapsed(group.groupKey)}
+                pageIndex={pageIndex}
+                pageTotal={info.total}
               />
             );
           }
@@ -1479,6 +1435,8 @@ const FeedList = React.forwardRef<
               topPadding={pageTopPadding}
               bottomPadding={pageBottomPadding}
               onOpenDetail={() => openFeedModel(model)}
+              pageIndex={pageIndex}
+              pageTotal={info.total}
             />
           );
         }}
@@ -1699,64 +1657,91 @@ function parseHotData(item: RawFeedItem, index: number): HotItem {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   pager: { flex: 1 },
-  topNavContainer: { position: 'absolute', left: 16, right: 16, zIndex: 100 },
-  blurWrapper: {
-    borderRadius: 25,
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.1)',
+  // 顶部：通栏纸白报头 + 底部墨线，左侧「知」字印章，选中项下方滑动墨线
+  topNavContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 100,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#000000',
   },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    height: 50,
+    paddingLeft: 16,
+    paddingRight: 8,
+    height: TOP_NAV_HEIGHT,
+  },
+  brandSeal: {
+    width: 24,
+    height: 24,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  brandSealText: {
+    color: '#FFFFFF',
+    fontFamily: 'serif',
+    fontSize: 15,
+    fontWeight: '900',
+    includeFontPadding: false,
+  },
+  topTabs: {
+    flexDirection: 'row',
+    flex: 1,
+    alignItems: 'stretch',
+    position: 'relative',
+    height: TOP_NAV_HEIGHT,
   },
   navItem: {
-    paddingHorizontal: 12,
-    height: 34,
-    borderRadius: 17,
+    width: 54,
+    height: TOP_NAV_HEIGHT,
+    paddingHorizontal: 0,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 4,
   },
   navText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 15.5,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    includeFontPadding: false,
   },
   topPill: {
     position: 'absolute',
     width: 54,
-    height: 34,
-    borderRadius: 17,
+    height: 3,
     left: 0,
+    bottom: 5,
+    backgroundColor: '#000000',
   },
   searchBtn: {
     width: 40,
     height: 40,
-    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
   },
 
+  // 底部：整宽贴边的书页页脚，顶部一道墨线，选中项下方短墨线
   bottomBarContainer: {
     position: 'absolute',
-    alignSelf: 'center',
+    left: 0,
+    right: 0,
+    bottom: 0,
     zIndex: 1001,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1.5,
+    borderTopColor: '#000000',
   },
-  lightTranslucentShadow: {
-    shadowColor: Colors.light.shadow,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  bottomBlur: { borderRadius: 32, overflow: 'hidden', height: 64 },
   bottomNavItems: {
     flexDirection: 'row',
     flex: 1,
     alignItems: 'center',
     position: 'relative',
+    height: BOTTOM_NAV_HEIGHT,
   },
   bottomTabItem: {
     flex: 1,
@@ -1766,8 +1751,9 @@ const styles = StyleSheet.create({
   },
   bottomIndicator: {
     position: 'absolute',
-    height: 44,
-    borderRadius: 22,
+    height: 3,
     left: 10,
+    bottom: 0,
+    backgroundColor: '#000000',
   },
 });

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,6 +12,13 @@ import {
 } from 'react-native';
 import { hasAuthenticationCookie } from '@/api/client';
 import type { FeedItem } from '@/api/zhihu';
+import {
+  INK,
+  INK_MUTED,
+  INK_SERIF,
+  INK_TEXT,
+  PAPER,
+} from '@/constants/inkTheme';
 import { seedRichContentFromFeedItem } from '@/utils/contentCache';
 import type { CollapsedGroup } from '@/utils/feedFilter';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -18,10 +26,8 @@ import type { HotItem } from './HotCard';
 
 type AppRouter = ReturnType<typeof useRouter>;
 
-const INK = '#000000';
-const PAPER = '#FFFFFF';
-const BODY_FONT_SIZE = 17;
-const BODY_LINE_HEIGHT = 28;
+const BODY_FONT_SIZE = 17.5;
+const BODY_LINE_HEIGHT = 30;
 
 function decodeEntities(input: string): string {
   return input
@@ -174,12 +180,16 @@ interface InkPageFrameProps {
   body: string;
   footerLabel?: string;
   onFooterPress?: () => void;
+  /** 当前页序号（从 0 开始）；与 pageTotal 一起显示页脚「— 3 / 48 —」 */
+  pageIndex?: number;
+  pageTotal?: number;
 }
 
 /**
- * 一页的版式骨架：纯白底、纯黑字、细黑分隔线。
- * 标题下方正文占满剩余高度，按实际可用高度计算行数截断；
- * 不足一屏时自然留白，底部是“展开全文”按钮。
+ * 一页的版式骨架：纸白底、墨黑字、书卷衬线标题。
+ * 页眉：■ 栏目 · 作者 · 类型 ……… 赞同 / 评论  + 墨线
+ * 标题下有一道短粗墨条；正文占满剩余高度按实际行数截断；
+ * 页脚是实心墨块「展开全文」按钮与居中页码。
  */
 export function InkPageFrame({
   topPadding,
@@ -190,6 +200,8 @@ export function InkPageFrame({
   body,
   footerLabel,
   onFooterPress,
+  pageIndex,
+  pageTotal,
 }: InkPageFrameProps) {
   const [bodyHeight, setBodyHeight] = useState(0);
   const handleBodyLayout = useCallback((event: LayoutChangeEvent) => {
@@ -206,6 +218,8 @@ export function InkPageFrame({
       ? Math.max(1, Math.floor((bodyHeight - 2) / effectiveLineHeight))
       : 6;
 
+  const hasPageNo = pageIndex != null && pageTotal != null && pageTotal > 0;
+
   return (
     <View
       style={[
@@ -214,18 +228,26 @@ export function InkPageFrame({
       ]}
     >
       <View style={styles.headerRow}>
-        <Text style={styles.kicker} numberOfLines={1}>
-          {kicker || ''}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {meta || ''}
-        </Text>
+        <View style={styles.kickerWrap}>
+          <View style={styles.kickerMark} />
+          <Text style={styles.kicker} numberOfLines={1}>
+            {kicker || ''}
+          </Text>
+        </View>
+        {meta ? (
+          <Text style={styles.meta} numberOfLines={1}>
+            {meta}
+          </Text>
+        ) : null}
       </View>
       <View style={styles.rule} />
       {title ? (
-        <Text style={styles.title} numberOfLines={4}>
-          {title}
-        </Text>
+        <>
+          <Text style={styles.title} numberOfLines={4}>
+            {title}
+          </Text>
+          <View style={styles.titleRule} />
+        </>
       ) : null}
       <View
         style={[styles.bodyWrap, title ? styles.bodyWrapWithTitle : null]}
@@ -245,6 +267,46 @@ export function InkPageFrame({
           style={styles.footer}
         >
           <Text style={styles.footerText}>{footerLabel}</Text>
+        </Pressable>
+      ) : null}
+      {hasPageNo ? (
+        <Text style={styles.pageNo}>
+          {`— ${(pageIndex ?? 0) + 1} / ${pageTotal} —`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** 墨水屏风格的空状态 / 错误状态：墨框图标 + 衬线标题 + 实心墨按钮 */
+export function InkEmptyState({
+  icon,
+  title,
+  hint,
+  actionLabel,
+  onAction,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  title: string;
+  hint?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <View style={styles.emptyWrap}>
+      <View style={styles.emptyBadge}>
+        <Ionicons name={icon} size={34} color={INK} />
+      </View>
+      <Text style={styles.emptyTitle}>{title}</Text>
+      {hint ? <Text style={styles.emptyHint}>{hint}</Text> : null}
+      {actionLabel && onAction ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={actionLabel}
+          onPress={onAction}
+          style={styles.emptyBtn}
+        >
+          <Text style={styles.emptyBtnText}>{actionLabel}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -269,6 +331,9 @@ interface FeedInkPageProps {
   onCollapsedPress?: (group: CollapsedGroup) => void;
   /** 外部接管「展开全文」打开（例如内嵌阅读，不走 router.push） */
   onOpenDetail?: () => void;
+  /** 页脚页码信息 */
+  pageIndex?: number;
+  pageTotal?: number;
 }
 
 const TYPE_LABEL: Record<FeedItem['type'], string> = {
@@ -286,6 +351,8 @@ export function FeedInkPage({
   bottomPadding,
   onCollapsedPress,
   onOpenDetail,
+  pageIndex,
+  pageTotal,
 }: FeedInkPageProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -317,6 +384,8 @@ export function FeedInkPage({
         body={body}
         footerLabel={model.expanded ? '收起这组内容' : `展开这 ${count} 条`}
         onFooterPress={() => onCollapsedPress?.(model.group)}
+        pageIndex={pageIndex}
+        pageTotal={pageTotal}
       />
     );
   }
@@ -338,6 +407,8 @@ export function FeedInkPage({
         onFooterPress={() =>
           onOpenDetail ? onOpenDetail() : openHotItemDetail(router, item, cookies)
         }
+        pageIndex={pageIndex}
+        pageTotal={pageTotal}
       />
     );
   }
@@ -350,7 +421,6 @@ export function FeedInkPage({
   if (item.voteCount != null) metaParts.push(`赞同 ${item.voteCount}`);
   if (item.commentCount != null) metaParts.push(`评论 ${item.commentCount}`);
   const kickerParts: string[] = [];
-  if (item.actionText) kickerParts.push(item.actionText);
   if (item.author?.name) kickerParts.push(item.author.name);
   kickerParts.push(TYPE_LABEL[item.type] || '内容');
   return (
@@ -367,6 +437,8 @@ export function FeedInkPage({
           ? onOpenDetail()
           : openFeedItemDetail(router, item, { tab, cookies, body })
       }
+      pageIndex={pageIndex}
+      pageTotal={pageTotal}
     />
   );
 }
@@ -383,11 +455,15 @@ export function DailyInkPage({
   dateLabel,
   topPadding,
   bottomPadding,
+  pageIndex,
+  pageTotal,
 }: {
   story: InkDailyStory;
   dateLabel?: string;
   topPadding: number;
   bottomPadding: number;
+  pageIndex?: number;
+  pageTotal?: number;
 }) {
   const router = useRouter();
   const body = htmlToPlainText(story.hint || '');
@@ -406,6 +482,8 @@ export function DailyInkPage({
           params: { source: 'daily' },
         } as any)
       }
+      pageIndex={pageIndex}
+      pageTotal={pageTotal}
     />
   );
 }
@@ -414,7 +492,7 @@ const styles = StyleSheet.create({
   frame: {
     flex: 1,
     backgroundColor: PAPER,
-    paddingHorizontal: 22,
+    paddingHorizontal: 24,
   },
   headerRow: {
     flexDirection: 'row',
@@ -422,33 +500,52 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 22,
   },
+  kickerWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  kickerMark: {
+    width: 7,
+    height: 7,
+    backgroundColor: INK,
+    marginRight: 8,
+  },
   kicker: {
     flex: 1,
     color: INK,
     fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontWeight: '800',
+    letterSpacing: 0.4,
     includeFontPadding: false,
   },
   meta: {
-    color: INK,
-    fontSize: 13,
+    color: '#222222',
+    fontSize: 12.5,
     fontWeight: '700',
+    letterSpacing: 0.2,
     marginLeft: 12,
     includeFontPadding: false,
   },
   rule: {
-    height: 1,
+    height: 2,
     backgroundColor: INK,
-    marginTop: 8,
-    marginBottom: 16,
+    marginTop: 7,
+    marginBottom: 18,
   },
   title: {
     color: INK,
-    fontSize: 23,
-    lineHeight: 33,
-    fontWeight: '800',
+    fontFamily: INK_SERIF,
+    fontSize: 25,
+    lineHeight: 35,
+    fontWeight: 'bold',
     includeFontPadding: false,
+  },
+  titleRule: {
+    width: 34,
+    height: 3,
+    backgroundColor: INK,
+    marginTop: 12,
   },
   bodyWrap: {
     flex: 1,
@@ -459,28 +556,97 @@ const styles = StyleSheet.create({
     marginTop: 14,
   },
   body: {
-    color: INK,
+    color: INK_TEXT,
+    fontFamily: INK_SERIF,
     fontSize: BODY_FONT_SIZE,
     lineHeight: BODY_LINE_HEIGHT,
-    fontWeight: '500',
+    fontWeight: 'normal',
     includeFontPadding: false,
   },
   footer: {
     borderWidth: 2,
     borderColor: INK,
-    backgroundColor: PAPER,
+    backgroundColor: INK,
     marginTop: 12,
-    paddingVertical: 16,
+    paddingVertical: 15,
     paddingHorizontal: 12,
-    minHeight: 62,
+    minHeight: 58,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  footerPressed: {
+    backgroundColor: PAPER,
+  },
   footerText: {
-    color: INK,
-    fontSize: 19,
+    color: PAPER,
+    fontSize: 18,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 2.4,
     includeFontPadding: false,
+  },
+  footerTextPressed: {
+    color: INK,
+  },
+  pageNo: {
+    marginTop: 9,
+    textAlign: 'center',
+    color: '#767676',
+    fontSize: 11.5,
+    fontWeight: '600',
+    letterSpacing: 1.6,
+    includeFontPadding: false,
+  },
+  emptyWrap: {
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  emptyBadge: {
+    width: 68,
+    height: 68,
+    borderWidth: 1.5,
+    borderColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PAPER,
+  },
+  emptyTitle: {
+    marginTop: 18,
+    color: INK,
+    fontFamily: INK_SERIF,
+    fontSize: 21,
+    fontWeight: 'bold',
+    letterSpacing: 1,
+    includeFontPadding: false,
+  },
+  emptyHint: {
+    marginTop: 8,
+    color: INK_MUTED,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  emptyBtn: {
+    marginTop: 22,
+    paddingHorizontal: 30,
+    height: 46,
+    borderWidth: 2,
+    borderColor: INK,
+    backgroundColor: INK,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyBtnPressed: {
+    backgroundColor: PAPER,
+  },
+  emptyBtnText: {
+    color: PAPER,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 2,
+    includeFontPadding: false,
+  },
+  emptyBtnTextPressed: {
+    color: INK,
   },
 });

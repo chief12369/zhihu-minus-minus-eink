@@ -1,6 +1,5 @@
-import { Ionicons } from '@expo/vector-icons';
 import { InkPager, type InkPagerHandle } from '@/components/InkPager';
-import { DailyInkPage } from '@/components/InkPages';
+import { DailyInkPage, InkEmptyState } from '@/components/InkPages';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
@@ -22,7 +21,6 @@ import {
   useCollapsibleChromeScroll,
 } from '@/hooks/useCollapsibleChromeScroll';
 import { refreshInfiniteQuery } from '@/utils/query';
-import { BouncyButton } from './BouncyButton';
 import { PullToRefresh } from './PullToRefresh';
 
 const MIN_REFRESH_INDICATOR_MS = 500;
@@ -206,12 +204,22 @@ export const DailyList = React.forwardRef<
         style={{
           flex: 1,
           backgroundColor: '#FFFFFF',
-          paddingTop: insets.top + 90,
+          paddingTop: insets.top + 120,
           alignItems: 'center',
         }}
       >
-        <Text style={{ color: '#000000', fontSize: 15, fontWeight: '700' }}>
-          正在加载…
+        <View style={{ width: 14, height: 14, backgroundColor: '#000000' }} />
+        <Text
+          style={{
+            color: '#000000',
+            fontFamily: 'serif',
+            fontSize: 16,
+            fontWeight: '700',
+            letterSpacing: 3,
+            marginTop: 14,
+          }}
+        >
+          正在排版…
         </Text>
       </View>
     );
@@ -219,22 +227,21 @@ export const DailyList = React.forwardRef<
 
   if (!isLoading && !isRefreshing && flattenedData.length === 0) {
     return (
-      <View className="flex-1 justify-center items-center p-10">
-        <Ionicons
-          name="alert-circle-outline"
-          size={48}
-          color={Colors[colorScheme].tabIconDefault}
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: '#FFFFFF',
+          paddingTop: insets.top + 90,
+          paddingHorizontal: 24,
+        }}
+      >
+        <InkEmptyState
+          icon="alert-circle-outline"
+          title="日报还没来"
+          hint="可能是网络问题，或者知乎日报今天还没更新。"
+          actionLabel="重试一下"
+          onAction={() => void refetch()}
         />
-        <Text type="secondary" className="mt-4 text-center">
-          暂时没发现日报内容喵，可能是网络问题或者知乎日报今天还没更新。
-        </Text>
-        <BouncyButton
-          className="mt-6 px-6 py-2.5 rounded-full"
-          style={{ backgroundColor: primaryColor }}
-          onPress={() => refetch()}
-        >
-          <Text className="text-white font-bold">重试一下</Text>
-        </BouncyButton>
       </View>
     );
   }
@@ -260,12 +267,14 @@ export const DailyList = React.forwardRef<
       }}
       tapZoneBottomInset={DAILY_PAGE_BOTTOM}
       onCenterPress={handleCenterPress}
-      renderPage={(page) => (
+      renderPage={(page, pageIndex, info) => (
         <DailyInkPage
           story={page.story}
           dateLabel={page.dateLabel}
           topPadding={insets.top + 70}
           bottomPadding={DAILY_PAGE_BOTTOM}
+          pageIndex={pageIndex}
+          pageTotal={info.total}
         />
       )}
     />
