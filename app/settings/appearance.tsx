@@ -469,7 +469,7 @@ export default function AppearanceSettings() {
                 (INK_TURN_MODES.find((m) => m.value === inkTurnMode) ??
                   INK_TURN_MODES[0]).hint
               }
-              {'\n'}10fps 墨水屏建议用「书页滑动」或「无动画」；「墨闪刷新」会整屏闪黑一下，但能顺带清掉文字残影。
+              {'\n'}「水波纹」和「墨闪刷新」都会顺带刷掉文字残影；如果 10fps 墨水屏上嫌动画拖影，可以选「无动画」。
             </Text>
           </RNView>
         </Section>

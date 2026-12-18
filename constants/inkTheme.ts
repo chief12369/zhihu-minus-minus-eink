@@ -17,7 +17,7 @@ export const INK_LINE = '#000000';
 export const INK_SERIF = 'serif';
 
 /** 整屏翻页动效 */
-export type InkTurnMode = 'slide' | 'flash' | 'none';
+export type InkTurnMode = 'ripple' | 'flash' | 'none';
 
 export const INK_TURN_MODES: ReadonlyArray<{
   value: InkTurnMode;
@@ -25,9 +25,9 @@ export const INK_TURN_MODES: ReadonlyArray<{
   hint: string;
 }> = [
   {
-    value: 'slide',
-    label: '书页滑动',
-    hint: '新页从下/上方滑入盖住旧页，前沿带一道墨线（约 0.24 秒）',
+    value: 'ripple',
+    label: '水波纹',
+    hint: '仿掌阅 Air3 Pro / Kindle 的水波纹：一道水墨波纹自右向左（上一页时自左向右）扫过整屏，切页藏在波纹盖满的瞬间，顺带清掉文字残影',
   },
   {
     value: 'flash',
@@ -42,5 +42,5 @@ export const INK_TURN_MODES: ReadonlyArray<{
 ];
 
 export function isValidInkTurnMode(value: unknown): value is InkTurnMode {
-  return value === 'slide' || value === 'flash' || value === 'none';
+  return value === 'ripple' || value === 'flash' || value === 'none';
 }

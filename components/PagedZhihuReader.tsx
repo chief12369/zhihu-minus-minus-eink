@@ -20,6 +20,7 @@ import { useRouter } from 'expo-router';
 import { useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { InkRippleCurtain } from '@/components/InkRippleCurtain';
 import { renderers as zhihuRenderers } from '@/features/rich-content/components/ZhihuContent';
 import {
   INK,
@@ -27,10 +28,7 @@ import {
   INK_TEXT,
   PAPER,
 } from '@/constants/inkTheme';
-import {
-  inkTurnTranslate,
-  useInkPageTurn,
-} from '@/hooks/useInkPageTurn';
+import { useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { extractZhihuRedirectTarget, parseZhihuUrl } from '@/utils/url';
@@ -206,7 +204,7 @@ export function PagedZhihuReader({
     flash: turnFlash,
     begin: beginTurn,
     cancel: cancelTurn,
-  } = useInkPageTurn(pageH);
+  } = useInkPageTurn(container.w);
 
   const heightsRef = useRef<Record<string, number>>({});
   const flushRef = useRef(0);
@@ -766,8 +764,6 @@ export function PagedZhihuReader({
     for (let i = from; i <= to; i += 1) windowPages.push(i);
   }
 
-  const incomingY = inkTurnTranslate(turn, turnProgress, pageH);
-
   return (
     <GestureDetector gesture={gesture}>
       <View
@@ -779,21 +775,17 @@ export function PagedZhihuReader({
           windowPages.map((pi) => {
             const pageBlocks = pages[pi] || [];
             const isCurrent = pi === index;
-            const isIncoming = turn != null && pi === turn.to;
-            const isOutgoing = turn != null && pi === turn.from;
-            // 过渡期间旧页留在原位被盖住，新页从屏外滑入；结束后各自归位
-            const top = isOutgoing ? 0 : (pi - index) * pageH;
-            const zIndex = isIncoming ? 3 : isOutgoing ? 2 : 0;
             return (
-              <Animated.View
+              <View
                 key={pi}
                 pointerEvents={isCurrent ? 'auto' : 'none'}
                 style={[
                   styles.page,
-                  { width: container.w, height: pageH, top, zIndex },
-                  isIncoming && incomingY != null
-                    ? { transform: [{ translateY: incomingY }] }
-                    : null,
+                  {
+                    width: container.w,
+                    height: pageH,
+                    top: (pi - index) * pageH,
+                  },
                 ]}
               >
                 {renderPageBlocks(pageBlocks)}
@@ -802,18 +794,7 @@ export function PagedZhihuReader({
                     {`— ${pi + 1} / ${pages.length} —`}
                   </Text>
                 </View>
-                {isIncoming ? (
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.turnEdge,
-                      turn?.dir === 1
-                        ? styles.turnEdgeTop
-                        : styles.turnEdgeBottom,
-                    ]}
-                  />
-                ) : null}
-              </Animated.View>
+              </View>
             );
           })
         ) : container.w > 0 ? (
@@ -882,6 +863,14 @@ export function PagedZhihuReader({
           </>
         ) : null}
 
+        {/* 水波纹翻页：墨纹幕布横向扫过整屏，切页藏在幕布盖满的瞬间 */}
+        <InkRippleCurtain
+          progress={turnProgress}
+          dir={turn?.dir ?? 1}
+          width={container.w}
+          height={pageH}
+        />
+
         {/* 墨闪刷新：切页瞬间整屏黑幕 */}
         <Animated.View
           pointerEvents="none"
@@ -941,19 +930,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 1.6,
     includeFontPadding: false,
-  },
-  turnEdge: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: INK,
-  },
-  turnEdgeTop: {
-    top: 0,
-  },
-  turnEdgeBottom: {
-    bottom: 0,
   },
   flashCurtain: {
     ...StyleSheet.absoluteFillObject,

@@ -134,7 +134,7 @@ export interface AppSettings {
   /** 推荐请求的 ad_interval 值 */
   recommendRequestAdInterval: number;
 
-  /** 墨水屏整屏翻页动效：书页滑动 / 墨闪刷新 / 无动画 */
+  /** 墨水屏整屏翻页动效：水波纹 / 墨闪刷新 / 无动画 */
   inkTurnMode: InkTurnMode;
 
   // —— 本地内容过滤（见 utils/feedFilter.ts）——
@@ -192,7 +192,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   pressOpacity: 0.82,
   pressScale: 0.98,
   androidFeedbackType: 'ripple',
-  enableHapticFeedback: true,
+  enableHapticFeedback: false,
   useNativeIOSBottomTabs: true,
   enableBrowseHistory: true,
   enableLocalFeedDedup: false,
@@ -200,7 +200,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   recommendRequestIncludeDesktop: true,
   recommendRequestIncludeAdInterval: true,
   recommendRequestAdInterval: DEFAULT_RECOMMEND_AD_INTERVAL,
-  inkTurnMode: 'slide',
+  inkTurnMode: 'ripple',
   enableLocalFeedFilter: false,
   filterMode: 'collapse',
   filterShowReason: true,
@@ -264,7 +264,7 @@ export const useSettingsStore = create<SettingsState>()(
             nextSettings.recommendRequestAdInterval,
           );
           if (!isValidInkTurnMode(nextSettings.inkTurnMode)) {
-            nextSettings.inkTurnMode = 'slide';
+            nextSettings.inkTurnMode = 'ripple';
           }
           // 兜底：过滤 union 字段写入非枚举值时退回默认
           if (!isValidFilterMode(nextSettings.filterMode)) {
@@ -280,7 +280,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 12,
+      version: 13,
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
           normalizePersistedSettingsState(rawPersistedState);
@@ -365,12 +365,17 @@ export const useSettingsStore = create<SettingsState>()(
 
         if (version < 9) {
           persistedState.enableHapticFeedback =
-            persistedState.enableHapticFeedback ?? true;
+            persistedState.enableHapticFeedback ?? false;
         }
 
         if (version < 12) {
           persistedState.useNativeIOSBottomTabs =
             persistedState.useNativeIOSBottomTabs ?? true;
+        }
+
+        if (version < 13) {
+          // 震动反馈改为默认关闭：老用户存档一并关掉（仍可在设置里手动打开）
+          persistedState.enableHapticFeedback = false;
         }
 
         persistedState.readingBackground = isValidReadingBackground(
@@ -396,11 +401,12 @@ export const useSettingsStore = create<SettingsState>()(
           typeof persistedState.recommendRequestIncludeAdInterval === 'boolean'
             ? persistedState.recommendRequestIncludeAdInterval
             : true;
+        // 旧的「书页滑动」(slide) 已移除，非法的历史值统一回退到水波纹
         persistedState.inkTurnMode = isValidInkTurnMode(
           persistedState.inkTurnMode,
         )
           ? persistedState.inkTurnMode
-          : 'slide';
+          : 'ripple';
         persistedState.recommendRequestAdInterval = sanitizeRecommendAdInterval(
           persistedState.recommendRequestAdInterval,
         );

@@ -15,8 +15,9 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
+import { InkRippleCurtain } from '@/components/InkRippleCurtain';
 import { INK, PAPER } from '@/constants/inkTheme';
-import { inkTurnTranslate, useInkPageTurn } from '@/hooks/useInkPageTurn';
+import { useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
 
 export interface InkPagerHandle {
@@ -79,14 +80,14 @@ function InkPagerInner<T>(
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [index, setIndex] = useState(0);
 
-  // 墨水屏翻页过渡（书页滑动 / 墨闪刷新 / 无动画，可在设置里切换）
+  // 墨水屏翻页过渡（水波纹 / 墨闪刷新 / 无动画，可在设置里切换）
   const {
     turn,
     progress: turnProgress,
     flash: turnFlash,
     begin: beginTurn,
     cancel: cancelTurn,
-  } = useInkPageTurn(size.h);
+  } = useInkPageTurn(size.w);
 
   const indexRef = useRef(0);
   const pagesRef = useRef(pages);
@@ -248,8 +249,6 @@ function InkPagerInner<T>(
     for (let i = from; i <= to; i += 1) windowIndices.push(i);
   }
 
-  const incomingY = inkTurnTranslate(turn, turnProgress, size.h);
-
   return (
     <GestureDetector gesture={gesture}>
       <View
@@ -262,26 +261,17 @@ function InkPagerInner<T>(
           if (page === undefined) return null;
           const key = getKey(page, pageIndex);
           const isCurrent = pageIndex === index;
-          const isIncoming = turn != null && pageIndex === turn.to;
-          const isOutgoing = turn != null && pageIndex === turn.from;
-          // 过渡期间：旧页原地不动被新页盖住；新页从屏外滑入后落位
-          const top = isOutgoing ? 0 : (pageIndex - index) * size.h;
-          const zIndex = isIncoming ? 3 : isOutgoing ? 2 : 0;
           return (
-            <Animated.View
+            <View
               key={key}
               pointerEvents={isCurrent ? 'auto' : 'none'}
               onLayout={() => handlePageLayout(key)}
               style={[
                 styles.page,
                 {
-                  top,
+                  top: (pageIndex - index) * size.h,
                   height: size.h,
-                  zIndex,
                 },
-                isIncoming && incomingY != null
-                  ? { transform: [{ translateY: incomingY }] }
-                  : null,
               ]}
             >
               {renderPage(page, pageIndex, {
@@ -290,18 +280,17 @@ function InkPagerInner<T>(
                 index: pageIndex,
                 total: pages.length,
               })}
-              {isIncoming ? (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.turnEdge,
-                    turn?.dir === 1 ? styles.turnEdgeTop : styles.turnEdgeBottom,
-                  ]}
-                />
-              ) : null}
-            </Animated.View>
+            </View>
           );
         })}
+
+        {/* 水波纹翻页：墨纹幕布横向扫过整屏，切页藏在幕布盖满的瞬间 */}
+        <InkRippleCurtain
+          progress={turnProgress}
+          dir={turn?.dir ?? 1}
+          width={size.w}
+          height={size.h}
+        />
 
         {/* 墨闪刷新：整屏黑幕，在切页瞬间压满再退去 */}
         <Animated.View
@@ -377,19 +366,6 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: PAPER,
     overflow: 'hidden',
-  },
-  turnEdge: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: INK,
-  },
-  turnEdgeTop: {
-    top: 0,
-  },
-  turnEdgeBottom: {
-    bottom: 0,
   },
   flashCurtain: {
     ...StyleSheet.absoluteFillObject,
