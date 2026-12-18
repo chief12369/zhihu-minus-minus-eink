@@ -193,7 +193,7 @@
 - **长按只翻一次**：只响应 `ACTION_DOWN && repeatCount == 0`；同一次按下的重复事件与抬起事件被吞掉，抬起后解锁（`inkKeyHandled` 字段）。
 - **为什么没有做电源键**：Android 的电源键在系统策略层（PhoneWindowManager）就被消费，普通 App 的 `dispatchKeyEvent` 收不到，只有 root / 改系统 keylayout 才能改；音量键在前台会正常派发给 Activity，可以原生接管。
 - **源码与复现**：`native/volkeys/volkeys_methods.smali`（注入 `MainActivity` 的 `dispatchKeyEvent` / `inkFindZone` / `inkTapZone` 与 `inkKeyHandled` 字段）+ `native/volkeys/apply_volkeys.py`（apktool 反编译底包 → 注入 smali → 回编 → 把新的 `classes.dex` / `classes2.dex` 换进带最新 JS bundle 的 APK → uber-apk-signer 同签名重签）。用法见脚本头部注释；本机 32 位 Java 8 下 apktool 2.9.3 需 `-Xmx1200m`，回编 dex 略大（APK 30.33 → 30.85 MB）。
-- **产物**：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`）。
+- **产物**：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk)）。
 - **真机验证（YOTA Y3，EPD 720×1280 墨水屏，2026-12-19）**：首页音量下 1/12 → 2/12、音量上回 1/12；点开回答（24 页）后音量下 1/24 → 2/24 → 3/24、音量上回 2/24，背后的首页仍停在 1/12；返回键退出阅读器正常；「我的」页按音量键不触发点按、页面不变；`logcat` 无 FATAL。主屏（1080×1920）同样按视图实际坐标计算（未单独实测）。
 
 ---
@@ -238,7 +238,7 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 
 > 2026-12-18 更新（「素笺」版式 + 内嵌思源宋体 + 读完回答进下一个回答）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk`（30,331,140 字节，SHA-256 `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c`，bundle 从 8.8 MB 增至 19.8 MB；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk)）。
 
-> 2026-12-19 更新（原生音量键翻页，见 §3.7）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`；在素笺版基础上原生注入 `MainActivity.dispatchKeyEvent`：音量下=点屏幕右侧、音量上=点屏幕左侧，仅在首页 / 阅读器等有翻页区的界面接管；同签名可覆盖安装并保留登录状态；当前为本地构建，尚未上传 Release）。
+> 2026-12-19 更新（原生音量键翻页，见 §3.7）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`；在素笺版基础上原生注入 `MainActivity.dispatchKeyEvent`：音量下=点屏幕右侧、音量上=点屏幕左侧，仅在首页 / 阅读器等有翻页区的界面接管；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk)）。
 
 安装提示：
 
