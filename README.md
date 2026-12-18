@@ -5,7 +5,14 @@ b站 https://www.bilibili.com/video/BV1dnUtzGEm4/?spm_id_from=333.1387.upload.vi
 > 本仓库基于上游 **v0.6.1** 源码定制，面向 Android 7.1.1 墨水屏设备（实测 YOTA Y3）：
 > 一屏一页、纯白纯黑、点按硬切翻页；正文字符级预分页；修复「展开全文 / 评论区点不开」。
 > 详细改动见 **[EINK_EDITION.md](./EINK_EDITION.md)**，已构建的 APK 见 [Releases](https://github.com/chief12369/zhihu-minus-minus-eink/releases)（提供「评论框透明版」与「评论只读无输入框版」两个包）。
-> 使用前请将系统 **Android System WebView 升级到 119**；本分支仅支持 arm64-v8a。
+> 本分支仅支持 arm64-v8a。
+
+> [!WARNING]
+> **⚠️ 系统 WebView 内核太旧，使用前必须先更新**
+> 这类 Android 7.1.1 墨水屏设备（如 YOTA Y3）自带的 **Android System WebView 内核版本太旧**，打不开新版知乎登录页的验证码，会出现**短信验证码加载不出来 / 登录失败 / 登录页空白**。
+> 请先把系统 **Android System WebView 升级到 119.0.6045.53 或更高版本**（实测可用版本）：
+> 直接下载安装包 👉 [webview-119.0.6045.53-min24-arm32+64.apk](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/webview-119.0.6045.53-min24-arm32%2B64.apk)（约 209 MB，minSdk 24，含 arm32+64；在设备上安装并允许「安装未知来源应用」，装完**重启本应用**即可）。
+> 若设备有多个 WebView 实现，可在「开发者选项 → WebView 实现」中选用新版；不升级 WebView 的话，验证码登录无法完成。
 
 > [!IMPORTANT]
 > **🚧 项目声明**：本项目目前核心功能基本稳定，但仍有不完善之处；知乎 API 的变动也可能导致部分功能失效。
