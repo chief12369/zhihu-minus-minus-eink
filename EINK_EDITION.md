@@ -19,7 +19,7 @@
 
 配套系统要求（非代码改动，属于设备环境）：
 
-- **Android System WebView 119.0.6045.53**（短信验证码登录依赖新版 WebView；Android 7 自带的旧 WebView 无法完成验证）。
+- **Android System WebView 119.0.6045.53**（短信验证码登录依赖新版 WebView；Android 7 自带的旧 WebView 内核太旧、无法完成验证；安装包见 [webview-119.0.6045.53-min24-arm32+64.apk](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/webview-119.0.6045.53-min24-arm32%2B64.apk)）。
 - 仅提供 **arm64-v8a** 安装包；armeabi-v7a / x86 设备不在支持范围。
 
 ---
@@ -185,7 +185,7 @@ Release `v0.6.1-eink` 提供两个版本，按喜好任选其一，**同签名�
 安装提示：
 
 - 与旧版使用同一签名，可直接覆盖安装并保留登录状态；如果之前装的是其他签名版本，需先卸载（会清除本地登录）。
-- 首次启动若登录页验证码加载失败，请确认系统 WebView 已升级到 119。
+- 首次启动若登录页验证码加载失败，请确认系统 WebView 已升级到 119（系统自带 WebView 内核太旧，需先安装 [WebView 119 安装包](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/webview-119.0.6045.53-min24-arm32%2B64.apk) 后重启应用）。
 - 若设备装有「自动滑屏精灵」等无障碍连点/滑屏工具，可能干扰原生滚动，建议关闭。
 
 ---
