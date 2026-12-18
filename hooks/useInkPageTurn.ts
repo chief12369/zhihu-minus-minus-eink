@@ -1,32 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
-import type { InkTurnMode } from '@/constants/inkTheme';
+import { type InkTurnMode } from '@/constants/inkTheme';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
-/** 水波纹翻页：墨纹扫入盖满屏幕的时长（毫秒，10fps 约 2 帧） */
-export const INK_RIPPLE_IN_MS = 200;
-/** 水波纹翻页：切页后墨纹继续扫出屏幕的时长 */
-export const INK_RIPPLE_OUT_MS = 220;
 /** 墨闪刷新：变黑 → 切页 → 退黑 */
 export const INK_FLASH_IN_MS = 70;
 export const INK_FLASH_OUT_MS = 140;
+/**
+ * 波浪揭示 / 分条刷新：步进式推进（每步让纸面幕布跳变一次，只更新一次 translate）。
+ * 10fps 的墨水屏本来就约每 100ms 才刷新一帧，步进比 60fps 连续动画更贴合屏幕，
+ * 也避免旧机型被连续整屏重绘拖垮。纸面扫入盖满、扫出退净各占 INK_REVEAL_STEPS 步。
+ */
+export const INK_REVEAL_STEP_MS = 90;
+export const INK_REVEAL_STEPS = 5;
 
 export interface InkTurnState {
-  /** 1 = 下一页（波纹自右向左刷）/ -1 = 上一页（波纹自左向右刷） */
+  /** 正在被翻走的旧页（当前 index） */
+  from: number;
+  /** 待揭示的新页 */
+  to: number;
+  /** 1 = 下一页（纸面自右向左扫）/ -1 = 上一页（自左向右扫） */
   dir: 1 | -1;
+  /** 'in' 纸面扫入盖住旧页 → 'out' 纸面扫出露出新页 */
+  phase: 'in' | 'out';
 }
 
 /**
- * 墨水屏翻页过渡：
- * - ripple：水波纹。幕布（纸白底 + 波浪状墨带）从 dir 一侧的屏外滑入，盖满整屏的瞬间
- *          切换页码，再从另一侧滑出露出新页。幕布位移全部走 transform + native driver，
- *          10fps 墨水屏上也能保持 2~3 帧的大幅推进。
- * - flash ：整屏黑幕迅速压上 → 在全黑瞬间切换页码 → 黑幕退去。
- * - none  ：直接切换。
+ * 墨水屏整屏翻页过渡：
+ * - wave / strips：纸白色幕布扫过整屏（见 InkRevealCurtain）。
+ *   progress 0 → 1 纸面扫入盖满旧页，此刻把 index 切到新页（切换藏在纸面下）；
+ *   再 1 → 0 纸面沿同方向扫出，新页被逐步露出来。旧页 / 新页本身都是普通页面，
+ *   不需要复制内容、不裁剪页面、也不跟手。
+ * - flash：整屏黑幕迅速压上 → 全黑瞬间切换页码 → 黑幕退去。
+ * - none ：直接切换（默认）。
  *
- * 使用方：在真正改页码的地方调用 begin(from, to, dir, apply)，apply 里更新 index 状态；
- * 渲染时固定渲染 <InkRippleCurtain progress={progress} dir={turn?.dir ?? 1} width={width} />，
- * 由 progress 0 → 0.5（盖满、apply）→ 1（滑出）驱动幕布横移。
+ * 使用方在真正改页码的地方调用 begin(from, to, dir, apply)，apply 里更新 index。
  */
 export function useInkPageTurn(width: number) {
   const mode = useSettingsStore((s) => s.inkTurnMode);
@@ -35,27 +43,38 @@ export function useInkPageTurn(width: number) {
   const widthRef = useRef(width);
   widthRef.current = width;
 
-  /** 水波纹进度：0 幕布在起始侧屏外 → 0.5 盖满整屏 → 1 从另一侧完全滑出 */
+  /** 纸面幕布进度：0 = 完全退场 → 1 = 铺满整屏 */
   const progress = useRef(new Animated.Value(0)).current;
   const flash = useRef(new Animated.Value(0)).current;
   const [turn, setTurn] = useState<InkTurnState | null>(null);
   const turnRef = useRef<InkTurnState | null>(null);
   const busyRef = useRef(false);
-  const rippleAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  /** 每次过渡一个令牌：取消 / 重开时自增，旧定时回调据此作废 */
+  const tokenRef = useRef(0);
+  const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashAnimRef = useRef<Animated.CompositeAnimation | null>(null);
 
-  /** 中止进行中的动画并复位（数据重置 / 内容切换时调用） */
+  const clearTimer = useCallback(() => {
+    if (stepTimerRef.current) {
+      clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = null;
+    }
+  }, []);
+
+  /** 中止进行中的动画并复位（数据重置 / 内容切换 / 切换模式 / 尺寸变化时调用） */
   const cancel = useCallback(() => {
-    rippleAnimRef.current?.stop();
+    tokenRef.current += 1;
+    clearTimer();
     flashAnimRef.current?.stop();
-    rippleAnimRef.current = null;
     flashAnimRef.current = null;
+    flash.stopAnimation();
     flash.setValue(0);
+    progress.stopAnimation();
     progress.setValue(0);
     busyRef.current = false;
     turnRef.current = null;
     setTurn(null);
-  }, [flash, progress]);
+  }, [clearTimer, flash, progress]);
 
   const begin = useCallback(
     (from: number, to: number, dir: 1 | -1, apply: () => void) => {
@@ -96,79 +115,69 @@ export function useInkPageTurn(width: number) {
         return;
       }
 
-      // 水波纹：幕布扫入 → 盖满时切页 → 扫出
-      const nextTurn: InkTurnState = { dir };
-      rippleAnimRef.current?.stop();
+      // 波浪揭示 / 分条刷新：纸面扫入 → 铺满瞬间换页 → 纸面扫出
+      const token = tokenRef.current + 1;
+      tokenRef.current = token;
+      clearTimer();
       flashAnimRef.current?.stop();
+      flashAnimRef.current = null;
+      flash.stopAnimation();
+      flash.setValue(0);
       progress.stopAnimation();
       progress.setValue(0);
-      turnRef.current = nextTurn;
-      setTurn(nextTurn);
-      const sweepIn = Animated.timing(progress, {
-        toValue: 0.5,
-        duration: INK_RIPPLE_IN_MS,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      });
-      rippleAnimRef.current = sweepIn;
-      sweepIn.start(({ finished }) => {
-        if (!finished || turnRef.current !== nextTurn) return;
-        // 整屏被墨纹幕布盖满的这一刻切页
-        apply();
-        const sweepOut = Animated.timing(progress, {
-          toValue: 1,
-          duration: INK_RIPPLE_OUT_MS,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        });
-        rippleAnimRef.current = sweepOut;
-        sweepOut.start(({ finished: done }) => {
-          if (!done || turnRef.current !== nextTurn) return;
-          busyRef.current = false;
-          turnRef.current = null;
-          setTurn(null);
-          progress.setValue(0);
-        });
-      });
+      const inTurn: InkTurnState = { from, to, dir, phase: 'in' };
+      turnRef.current = inTurn;
+      setTurn(inTurn);
+
+      const steps = INK_REVEAL_STEPS;
+      let step = 0;
+      const tick = () => {
+        stepTimerRef.current = null;
+        if (tokenRef.current !== token) return;
+        step += 1;
+        if (step <= steps) {
+          progress.setValue(step / steps);
+          if (step === steps) {
+            // 纸面已铺满整屏：此时换页，底层切换完全被纸面遮住
+            apply();
+            const outTurn: InkTurnState = { from, to, dir, phase: 'out' };
+            turnRef.current = outTurn;
+            setTurn(outTurn);
+          }
+          stepTimerRef.current = setTimeout(tick, INK_REVEAL_STEP_MS);
+          return;
+        }
+        if (step < steps * 2) {
+          progress.setValue(1 - (step - steps) / steps);
+          stepTimerRef.current = setTimeout(tick, INK_REVEAL_STEP_MS);
+          return;
+        }
+        progress.setValue(0);
+        turnRef.current = null;
+        busyRef.current = false;
+        setTurn(null);
+      };
+      stepTimerRef.current = setTimeout(tick, INK_REVEAL_STEP_MS);
     },
-    [flash, progress],
+    [clearTimer, flash, progress],
   );
 
-  // 卸载时停掉动画
+  // 卸载时停掉动画 / 定时器
   useEffect(
     () => () => {
-      rippleAnimRef.current?.stop();
+      if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
       flashAnimRef.current?.stop();
     },
     [],
   );
 
-  // 设置里切换了翻页动效：中止另一档的残留动画，避免黑幕 / 波纹幕布停在屏幕上
+  // 设置里切换了翻页动效：中止残留动画，避免幕布停在半路或黑幕没褪
+  const modeRefForChange = useRef(mode);
   useEffect(() => {
-    if (mode === 'flash') {
-      // 从水波纹切到墨闪：停掉波纹幕布
-      if (turnRef.current) {
-        rippleAnimRef.current?.stop();
-        rippleAnimRef.current = null;
-        progress.stopAnimation();
-        progress.setValue(0);
-        turnRef.current = null;
-        setTurn(null);
-        busyRef.current = false;
-      }
-      return;
-    }
-    // 非墨闪模式：清掉黑幕
-    const hadFlashAnim = flashAnimRef.current != null;
-    flashAnimRef.current?.stop();
-    flashAnimRef.current = null;
-    flash.stopAnimation();
-    flash.setValue(0);
-    if (hadFlashAnim) busyRef.current = false;
-    if (mode === 'none') {
-      cancel();
-    }
-  }, [cancel, flash, mode, progress]);
+    if (modeRefForChange.current === mode) return;
+    modeRefForChange.current = mode;
+    cancel();
+  }, [cancel, mode]);
 
   return {
     mode,
@@ -178,20 +187,4 @@ export function useInkPageTurn(width: number) {
     begin,
     cancel,
   };
-}
-
-/**
- * 水波纹幕布的横向位移：progress 0 → 0.5 → 1 对应
- * 起始侧屏外（dir*width）→ 0（盖满整屏）→ 另一侧屏外（-dir*width）。
- */
-export function inkRippleTranslate(
-  progress: Animated.Value,
-  dir: 1 | -1,
-  width: number,
-) {
-  return progress.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [dir * width, 0, -dir * width],
-    extrapolate: 'clamp',
-  });
 }

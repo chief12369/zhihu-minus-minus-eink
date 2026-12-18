@@ -35,7 +35,7 @@
 | 屏幕右侧 | 26% | 下一条 |
 
 - 底部「展开全文 ▾」按钮拥有独立的可点区域（优先级高于中间区），点击进入该回答全文。
-- 翻页默认带**水波纹**过渡（仿掌阅 Air3 Pro / Kindle 的分条刷屏）：一块纸白底、带三条波浪墨带的幕布自右向左（上一页时自左向右）扫过整屏，盖满屏幕的瞬间切换页面、再继续滑出露出新页（约 0.42 秒；10fps 墨水屏上约 4 帧）。可在「外观与定制 → 墨水屏翻页」切换为「墨闪刷新」（整屏黑白一闪，切页发生在全黑瞬间，顺带清理残影）或「无动画」（硬切）。仍然不做手指跟随/拖拽进度，点一下就是完整翻一页。
+- 翻页**默认无动画**（点按直接硬切，最省电、无残影）。可在「外观与定制 → 墨水屏翻页 → 翻页动效」切换为两种软件复刻水波纹的对照方案：**波浪幕布**（整张纸白幕布带平滑波浪边与墨线，自右向左扫入盖住旧页 → 铺满瞬间换页 → 继续扫出露出新页，约 0.9 秒；上一页方向镜像）或**分条刷新**（10 条横向纸带按正弦错开滑入 / 滑出，阶梯状波浪边界，约 0.9 秒）；另有「墨闪刷新」（整屏黑白一闪，切页发生在全黑瞬间，顺带清理残影）。仍不做手指跟随/拖拽进度，点一下就是完整翻一页。
 
 ### 正文阅读（回答 / 文章 / 日报）
 
@@ -122,18 +122,26 @@
 | 文章页 | 顶栏与底部操作条同上改为纸白 + 墨线通栏；作者行「关注」按钮改黑底白字方角按钮 |
 | 空态 / 错误态 | 首页「加载失败」与日报空态改为「墨框图标 + 衬线标题 + 实心墨块按钮」（如「信号好像断了」）；加载中为黑方块 + 衬线「正在排版…」 |
 
-**翻页动效**（参考掌阅 Air3 Pro / Kindle 的水波纹原理与 GitHub 上的墨水屏翻页方案后自写轻量实现）：
+**翻页动效**（参考掌阅水波纹原理与 GitHub 上的墨水屏翻页方案后自写轻量实现）：
 
-- 原理参考：掌阅 Air3 Pro / Kindle 的「水波纹」本质是翻页时对屏幕**分条刷新**——向后翻页从右往左刷、向前翻页从左往右刷，一边用波纹盖住旧页一边露出新页，顺带清掉残影。也看过 [SilentInt/YotaPaper](https://github.com/SilentInt/YotaPaper/tree/main)（它是调用 Yota 系统 EPD 的左右/上下翻页与展开闭合动画，属于硬件 SDK 能力，RN 无法直接复用）、[koplugin-swipe-animation/KOReader Swipe_Animation.koplugin](https://github.com/koplugin-swipe-animation/Swipe_Animation.koplugin)（wipe / erase-and-reveal 擦除揭示式翻页）、[reh8n/folio-eink-design-system](https://github.com/reh8n/folio-eink-design-system)（e-ink refresh flash、ghost 残影、page-turn 设计模式）。
-- 未直接采用 `react-native-pagecurl`（Skia + Reanimated 网格卷曲）、Flutter `bookfx`、`native-springs` 的 `RippleCover`（Skia 水波扭曲，面向高帧率触控反馈）：依赖高帧率 GPU 渲染或新增 Skia 依赖，在 10fps 的 Android 7.1.1 墨水屏上不现实；本项目**没有引入任何新依赖**。
-- 实现：`hooks/useInkPageTurn.ts`（重写）+ `components/InkRippleCurtain.tsx`（新增）+ `components/InkPager.tsx` / `components/PagedZhihuReader.tsx` 接入：
-  - **水波纹（默认）**：幕布铺满容器，底为不透明纸白、上画 3 条上下起伏的墨带（主波 + 两道涟漪回波），横向切成 16 列逐列采样正弦拼成连续波浪轮廓；幕布只做一个 `translateX`（`Animated.timing` + `useNativeDriver`），`progress 0 → 0.5` 扫入盖满（200ms）→ 此刻调用 `apply()` 切页 → `0.5 → 1` 继续扫出另一侧（220ms）。下一页 `dir=1` 自右向左刷，上一页 `dir=-1` 自左向右刷；幕布前后沿各 5dp 黑边作为刷新前沿线。全部是静态 View + 单层 transform，无渐变/灰度，10fps 下每帧都是硬边黑白大色块。
-  - **墨闪刷新**：整屏黑色幕布 70ms 压满 → 全黑瞬间切换页码 → 140ms 退黑，模拟墨水屏整屏刷新的黑白一闪。
-  - **无动画**：直接硬切。
-  - 旧的「书页滑动（translateY）」代码已删除；三个模式在 `store/useSettingsStore.ts` 的 `inkTurnMode` 持久化（默认 `ripple`；持久化版本升到 v13，旧的 `slide` 自动迁移为 `ripple`），设置入口：「我的 → 外观与定制 → 墨水屏翻页 → 翻页动效」。
+- 调研结论（回应「掌阅水波纹是不是硬件问题、Kindle KOReader 有人做出来了」）：
+  - 掌阅 Air3 Pro 的原生「水波纹」是 **SmartOS 固件的私有动画**：Shihon（`SmartOsPageTurnEffect.kt`）与 ireader.koplugin（`lib/epdc.lua`）都是反射调用掌阅私有 `android.eink.EPDCDevice.nativePostCommand("next-effect-type <dir|speed>")`，配合 `setForceNextPostMode(0x01000063)` 触发，只有掌阅设备 / 掌阅固件才有这个接口，第三方 App 在 YOTA Y3 上拿不到。
+  - Kindle KOReader 的 `page-turn-animation.koplugin`、`reeden-kobo`、`pico-page` 等都是**纯软件实现**（控制刷新区域 / 分条提交），LiquidSwipe 是 Android 原生库（`canvas.clipPath` 做波浪揭示）——说明软件层面完全能做，只是要换成适合 10fps 墨水屏的做法。
+  - 也看过 [SilentInt/YotaPaper](https://github.com/SilentInt/YotaPaper/tree/main)（调用 Yota EPD 硬件 SDK）与 [Chrisvin/LiquidSwipe](https://github.com/Chrisvin/LiquidSwipe)（`MaskedView`/`clipPath` 遮罩思路）。本项目**没有引入任何新依赖**。
+  - 实测发现本环境 RN 0.83（新架构 Fabric）+ Android 7.1.1 下 `@react-native-masked-view/masked-view` 工作不可靠（大尺寸 / 绝对定位嵌套下会整页空白或完全不起裁剪作用），因此**放弃 native mask**，改为不裁剪任何页面内容的「纸面幕布」方案：全部是普通 View + `react-native-svg` 静态路径 + 单层 `transform: translateX`。
+- 实现：`hooks/useInkPageTurn.ts`（重写）+ `components/InkRevealCurtain.tsx`（新增）+ `components/InkPager.tsx` / `components/PagedZhihuReader.tsx` 接入，四个模式（`constants/inkTheme.ts` 的 `INK_TURN_MODES`，设置入口「我的 → 外观与定制 → 墨水屏翻页 → 翻页动效」）：
+  - **波浪幕布（对照方案 A，`wave`）**：一整张纸白幕布带着平滑正弦波浪边（1.35 个周期），前沿压一条 1.6dp 墨线。`progress 0 → 1` 纸面自右向左扫入盖住旧页（上一页则自左向右）→ 铺满整屏的那一刻调用 `apply()` 换页（切换完全被纸面遮住）→ 再 `1 → 0` 纸面沿**同方向**继续扫出，波浪边自另一侧再次扫过、露出新页。`InkRevealCurtain` 在 `phase='out'` 时把波浪几何左右对调，两段方向一致、衔接处都是整屏纸白。
+  - **分条刷新（对照方案 B，`strips`）**：把屏幕横向切成 10 条纸带，每条按正弦错开 `0~0.44` 的进度延迟滑入 / 滑出，边界呈阶梯状波浪（KOReader 分条刷新的软件复刻）。
+  - 两种揭示动效均按 **步进** 推进：JS 定时器每 `INK_REVEAL_STEP_MS = 90ms` 调一次 `progress.setValue()`，扫入 5 步 + 扫出 5 步（合计约 0.9 秒，贴合 10fps 墨水屏，每步只更新一次 translate）；不跟手、不拖拽。**默认「无动画」直接硬切**。
+  - **墨闪刷新**：整屏黑色幕布 70ms 压满 → 全黑瞬间切换页码 → 140ms 退黑（保留原实现）。
+  - 旧的「书页滑动（translateY）」与第一版「水波纹幕布（`InkRippleCurtain.tsx`）」代码均已删除；`inkTurnMode` 持久化版本升到 **v14**：默认 `none`，v14 迁移会把老存档里非 `flash` 的旧值（`slide` / `ripple` / 调试期的 `wave` / `strips`）统一重置为 `none`。
   - **震动反馈默认关闭**：`enableHapticFeedback` 默认值改为 `false`，v13 迁移会把老存档里的开关一并关掉（仍可在「外观与定制 → 交互与反馈 → 震动反馈」手动打开）。
 - 注意：实现中发现本环境 RN 0.83 下 `Pressable` 的函数式 `style` 未生效（按钮会隐身），新按钮统一用静态 `style`。
-- 验证：用临时演示数据（验证后已移除，正式 bundle 中 `grep ink-demo` 为 0）在 YOTA Y3 上实测：首页翻页扫入帧 / 盖满帧 / 扫出帧、正文阅读器第 1→2 页水波纹、上一页反向（自左向右）水波纹、设置页「水波纹」选中与说明文案、正式包覆盖安装后「水波纹」保持选中且「震动反馈」为关闭。
+- 验证：临时演示页（验证后已删除，正式 bundle 中 `grep ink-demo` / `EXPO_PUBLIC_INK` 均为 0；调试用的步进覆盖变量也一并移除）在 YOTA Y3 上把步进临时放慢到 600ms 逐帧截屏确认：
+  - 波浪幕布：下一页三帧（波浪自右扫入盖住旧页 → 整屏纸白 → 纸面继续退出、第 2 页自右露出）与上一页镜像三帧（自左扫入 / 整屏白 / 自左露出）均正确；
+  - 分条刷新：扫入帧（各纸带错位滑入覆盖旧页）与扫出帧（第 2 页按条错位露出）正确；
+  - `PagedZhihuReader` 正文阅读器（31 页）波浪与分条两种模式翻页、页脚页码同步正确；
+  - 正式包（90ms 步进）覆盖安装后首页真实数据正常，点按翻页抓帧可见波浪幕布扫过真实书页，1 秒后为第 2 / 6 页。
 
 ---
 
@@ -172,7 +180,7 @@ Release `v0.6.1-eink` 提供两个版本，按喜好任选其一，**同签名�
 
 两个 APK 仅包含程序代码，**不含任何个人登录信息 / Cookie**；登录状态只保存在设备本机应用数据中。
 
-> 2026-12-18 更新（水波纹翻页版，尚未上传 Release）：本地最新构建为 `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-ripple-arm64-v8a.apk`（只读版 + 墨书版式 + 水波纹翻页，22.88 MB，SHA-256 `9fc820a18cc4b676b602fe1102e15056d17672a4864cffcc8db13fe6ecfb5a10`）；同签名可覆盖安装保留登录状态。
+> 2026-12-18 更新（波浪幕布 / 分条刷新对照版，尚未上传 Release）：本地最新构建为 `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-wavecurtain-arm64-v8a.apk`（只读版 + 墨书版式 + 「无动画」默认 + 波浪幕布 / 分条刷新 / 墨闪刷新三种可选的软件翻页动效，22.88 MB，SHA-256 `cf76001aae4cf0f2c1340d0901bd6f0567152cefce8d4238fd080f272dfa7a7b`）；同签名可覆盖安装保留登录状态。此前的 `…-inkui-ripple-arm64-v8a.apk`（幕布式水波纹）已被本次方案取代。
 
 安装提示：
 

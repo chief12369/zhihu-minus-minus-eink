@@ -469,7 +469,8 @@ export default function AppearanceSettings() {
                 (INK_TURN_MODES.find((m) => m.value === inkTurnMode) ??
                   INK_TURN_MODES[0]).hint
               }
-              {'\n'}「水波纹」和「墨闪刷新」都会顺带刷掉文字残影；如果 10fps 墨水屏上嫌动画拖影，可以选「无动画」。
+              {'\n'}
+              「波浪幕布」「分条刷新」是两种纯软件复刻水波纹的对照方案（掌阅原生水波纹是固件级，第三方拿不到）：先由纸白幕布带波浪边扫过盖住旧页，铺满那一刻换页，再沿同方向扫出露出新页；「墨闪刷新」会整屏闪黑一下顺带清残影；默认「无动画」最省电。
             </Text>
           </RNView>
         </Section>

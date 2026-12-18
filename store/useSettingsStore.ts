@@ -134,7 +134,7 @@ export interface AppSettings {
   /** 推荐请求的 ad_interval 值 */
   recommendRequestAdInterval: number;
 
-  /** 墨水屏整屏翻页动效：水波纹 / 墨闪刷新 / 无动画 */
+  /** 墨水屏整屏翻页动效：波浪揭示 / 分条刷新 / 墨闪刷新 / 无动画（默认） */
   inkTurnMode: InkTurnMode;
 
   // —— 本地内容过滤（见 utils/feedFilter.ts）——
@@ -200,7 +200,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   recommendRequestIncludeDesktop: true,
   recommendRequestIncludeAdInterval: true,
   recommendRequestAdInterval: DEFAULT_RECOMMEND_AD_INTERVAL,
-  inkTurnMode: 'ripple',
+  inkTurnMode: 'none',
   enableLocalFeedFilter: false,
   filterMode: 'collapse',
   filterShowReason: true,
@@ -264,7 +264,7 @@ export const useSettingsStore = create<SettingsState>()(
             nextSettings.recommendRequestAdInterval,
           );
           if (!isValidInkTurnMode(nextSettings.inkTurnMode)) {
-            nextSettings.inkTurnMode = 'ripple';
+            nextSettings.inkTurnMode = 'none';
           }
           // 兜底：过滤 union 字段写入非枚举值时退回默认
           if (!isValidFilterMode(nextSettings.filterMode)) {
@@ -280,7 +280,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 13,
+      version: 14,
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
           normalizePersistedSettingsState(rawPersistedState);
@@ -378,6 +378,14 @@ export const useSettingsStore = create<SettingsState>()(
           persistedState.enableHapticFeedback = false;
         }
 
+        if (version < 14) {
+          // 翻页动效改为默认「无动画」，旧的幕布式水波纹 'ripple' 已移除：
+          // 老存档里不是「墨闪刷新」的值（ripple / slide / 非法值）一律重置为「无动画」
+          if (persistedState.inkTurnMode !== 'flash') {
+            persistedState.inkTurnMode = 'none';
+          }
+        }
+
         persistedState.readingBackground = isValidReadingBackground(
           persistedState.readingBackground,
         )
@@ -401,12 +409,12 @@ export const useSettingsStore = create<SettingsState>()(
           typeof persistedState.recommendRequestIncludeAdInterval === 'boolean'
             ? persistedState.recommendRequestIncludeAdInterval
             : true;
-        // 旧的「书页滑动」(slide) 已移除，非法的历史值统一回退到水波纹
+        // 翻页动效非法值统一回退到默认的「无动画」
         persistedState.inkTurnMode = isValidInkTurnMode(
           persistedState.inkTurnMode,
         )
           ? persistedState.inkTurnMode
-          : 'ripple';
+          : 'none';
         persistedState.recommendRequestAdInterval = sanitizeRecommendAdInterval(
           persistedState.recommendRequestAdInterval,
         );

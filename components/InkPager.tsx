@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { InkRippleCurtain } from '@/components/InkRippleCurtain';
+import { InkRevealCurtain } from '@/components/InkRevealCurtain';
 import { INK, PAPER } from '@/constants/inkTheme';
 import { useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
@@ -80,8 +80,9 @@ function InkPagerInner<T>(
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [index, setIndex] = useState(0);
 
-  // 墨水屏翻页过渡（水波纹 / 墨闪刷新 / 无动画，可在设置里切换）
+  // 墨水屏翻页过渡（波浪揭示 / 分条刷新 / 墨闪刷新 / 无动画，可在设置里切换）
   const {
+    mode: turnMode,
     turn,
     progress: turnProgress,
     flash: turnFlash,
@@ -261,18 +262,13 @@ function InkPagerInner<T>(
           if (page === undefined) return null;
           const key = getKey(page, pageIndex);
           const isCurrent = pageIndex === index;
+          const top = (pageIndex - index) * size.h;
           return (
             <View
               key={key}
               pointerEvents={isCurrent ? 'auto' : 'none'}
               onLayout={() => handlePageLayout(key)}
-              style={[
-                styles.page,
-                {
-                  top: (pageIndex - index) * size.h,
-                  height: size.h,
-                },
-              ]}
+              style={[styles.page, { top, height: size.h }]}
             >
               {renderPage(page, pageIndex, {
                 pageHeight: size.h,
@@ -284,13 +280,17 @@ function InkPagerInner<T>(
           );
         })}
 
-        {/* 水波纹翻页：墨纹幕布横向扫过整屏，切页藏在幕布盖满的瞬间 */}
-        <InkRippleCurtain
-          progress={turnProgress}
-          dir={turn?.dir ?? 1}
-          width={size.w}
-          height={size.h}
-        />
+        {/* 波浪揭示 / 分条刷新：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
+        {turn != null ? (
+          <InkRevealCurtain
+            mode={turnMode}
+            dir={turn.dir}
+            phase={turn.phase}
+            progress={turnProgress}
+            width={size.w}
+            height={size.h}
+          />
+        ) : null}
 
         {/* 墨闪刷新：整屏黑幕，在切页瞬间压满再退去 */}
         <Animated.View

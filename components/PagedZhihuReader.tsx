@@ -20,7 +20,7 @@ import { useRouter } from 'expo-router';
 import { useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
-import { InkRippleCurtain } from '@/components/InkRippleCurtain';
+import { InkRevealCurtain } from '@/components/InkRevealCurtain';
 import { renderers as zhihuRenderers } from '@/features/rich-content/components/ZhihuContent';
 import {
   INK,
@@ -199,6 +199,7 @@ export function PagedZhihuReader({
   /** 一页里真正可排正文的高度（减去页脚页码区） */
   const contentH = Math.max(0, pageH - PAGE_FOOTER_H);
   const {
+    mode: turnMode,
     turn,
     progress: turnProgress,
     flash: turnFlash,
@@ -775,25 +776,27 @@ export function PagedZhihuReader({
           windowPages.map((pi) => {
             const pageBlocks = pages[pi] || [];
             const isCurrent = pi === index;
-            return (
-              <View
-                key={pi}
-                pointerEvents={isCurrent ? 'auto' : 'none'}
-                style={[
-                  styles.page,
-                  {
-                    width: container.w,
-                    height: pageH,
-                    top: (pi - index) * pageH,
-                  },
-                ]}
-              >
+            const top = (pi - index) * pageH;
+            const content = (
+              <>
                 {renderPageBlocks(pageBlocks)}
                 <View style={styles.pageFooter} pointerEvents="none">
                   <Text style={styles.pageFooterText}>
                     {`— ${pi + 1} / ${pages.length} —`}
                   </Text>
                 </View>
+              </>
+            );
+            return (
+              <View
+                key={pi}
+                pointerEvents={isCurrent ? 'auto' : 'none'}
+                style={[
+                  styles.page,
+                  { width: container.w, height: pageH, top },
+                ]}
+              >
+                {content}
               </View>
             );
           })
@@ -863,13 +866,17 @@ export function PagedZhihuReader({
           </>
         ) : null}
 
-        {/* 水波纹翻页：墨纹幕布横向扫过整屏，切页藏在幕布盖满的瞬间 */}
-        <InkRippleCurtain
-          progress={turnProgress}
-          dir={turn?.dir ?? 1}
-          width={container.w}
-          height={pageH}
-        />
+        {/* 波浪揭示 / 分条刷新：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
+        {turn != null && pageH > 0 ? (
+          <InkRevealCurtain
+            mode={turnMode}
+            dir={turn.dir}
+            phase={turn.phase}
+            progress={turnProgress}
+            width={container.w}
+            height={pageH}
+          />
+        ) : null}
 
         {/* 墨闪刷新：切页瞬间整屏黑幕 */}
         <Animated.View
