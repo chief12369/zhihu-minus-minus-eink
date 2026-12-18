@@ -48,6 +48,7 @@
 - 正文在打开时**一次性划分为固定页面**：第一页填满，最后一页不足一屏时下半部分留白；翻页只切页，不再重新滚动或刷新。
 - 回答之间的切换仍保留左右滑动；阅读器顶部的作者行、底部的元信息与正文**同一帧出现**，不会出现「先出正文再跳标题」。
 - 阅读界面为「素笺」版式（见 §3.6）：纸白底、墨黑字、思源宋体（GB2312 子集内嵌）正文与标题、细墨线分隔、题饰「— ◇ ·」、描边「展开全文」按钮；不使用波浪号（`~` / `～`）装饰与文案。
+- **实体音量键＝点按左右两侧**（原生接管，不需要无障碍 / 第三方按键映射）：**音量下键 = 点屏幕右侧**（下一页 / 首页下一条；读完回答自动进下一个回答），**音量上键 = 点屏幕左侧**（上一页 / 首页上一条）。只在有翻页区（首页书页、回答 / 文章 / 日报阅读器）的界面生效，设置、评论区等页面仍是系统音量；电源键由系统保留，普通应用无法拦截。详见 §3.7。
 
 ---
 
@@ -178,6 +179,23 @@
 - 首页信息流：标题 / 正文 / 眉首 / 按钮 / 页码均为思源宋体，题饰 `—◇·`、顶栏与底栏直墨线指示正常，加载与翻页正常。
 - 点「展开全文」进入阅读器：正文、作者名、「关注」按钮、点赞数 / 评论数均为宋体；分页测量与页码正确；连续点右侧读完 5/5 页后进入同一问题下一条回答（作者「东吉斯蒙德」1/2 页），继续可依次读「地堡P」「顏齊陸」「Blanca Italia」「赤石神殿」「为了伟大的利益」「失落的墨鱼」「张盼娣」「希波克拉底」「回归方程」等同问题回答，读完才回首页翻下一张卡片。
 
+### 3.7 原生音量键翻页（音量下=点右侧，音量上=点左侧）
+
+不依赖无障碍服务、不装 Key Mapper 之类的按键映射 App、不需要 root：补丁直接打进 `MainActivity` 的原生 `dispatchKeyEvent`，JS 侧零改动。
+
+| 实体键 | 等效操作 |
+| --- | --- |
+| **音量下键** | 点屏幕**右侧**：首页=下一条；阅读器=下一页（读完回答自动进同一问题下一个回答）；文章 / 日报=下一页 |
+| **音量上键** | 点屏幕**左侧**：首页=上一条；阅读器=上一页（第一页退出阅读）；文章 / 日报=上一页 |
+
+- **怎么找到点哪里**：只在当前界面存在可见的翻页点按区（无障碍标签「上一页」「下一页」，即 `InkPager` 首页书页与 `PagedZhihuReader` 阅读器的透明 `Pressable`）时接管——按 `contentDescription` 从视图树最上层往下找（后加入的浮层优先，所以 `InlineDetailOverlay` 打开时命中阅读器的翻页区、背后的首页不跟着翻），取该区域中心的屏幕坐标，在 `DecorView` 上合成 `ACTION_DOWN` / `ACTION_UP` 触摸事件，效果等同真实点按。
+- **哪些页面不接管**：设置、评论区、「我的」、登录等没有翻页区的页面原样交给 `super.dispatchKeyEvent`（物理按键仍是系统音量）；拨号等其它 App 更不受影响。
+- **长按只翻一次**：只响应 `ACTION_DOWN && repeatCount == 0`；同一次按下的重复事件与抬起事件被吞掉，抬起后解锁（`inkKeyHandled` 字段）。
+- **为什么没有做电源键**：Android 的电源键在系统策略层（PhoneWindowManager）就被消费，普通 App 的 `dispatchKeyEvent` 收不到，只有 root / 改系统 keylayout 才能改；音量键在前台会正常派发给 Activity，可以原生接管。
+- **源码与复现**：`native/volkeys/volkeys_methods.smali`（注入 `MainActivity` 的 `dispatchKeyEvent` / `inkFindZone` / `inkTapZone` 与 `inkKeyHandled` 字段）+ `native/volkeys/apply_volkeys.py`（apktool 反编译底包 → 注入 smali → 回编 → 把新的 `classes.dex` / `classes2.dex` 换进带最新 JS bundle 的 APK → uber-apk-signer 同签名重签）。用法见脚本头部注释；本机 32 位 Java 8 下 apktool 2.9.3 需 `-Xmx1200m`，回编 dex 略大（APK 30.33 → 30.85 MB）。
+- **产物**：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`）。
+- **真机验证（YOTA Y3，EPD 720×1280 墨水屏，2026-12-19）**：首页音量下 1/12 → 2/12、音量上回 1/12；点开回答（24 页）后音量下 1/24 → 2/24 → 3/24、音量上回 2/24，背后的首页仍停在 1/12；返回键退出阅读器正常；「我的」页按音量键不触发点按、页面不变；`logcat` 无 FATAL。主屏（1080×1920）同样按视图实际坐标计算（未单独实测）。
+
 ---
 
 ## 4. 构建方式（无 Android SDK 环境）
@@ -219,6 +237,8 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 > 2026-12-18 更新（最终版「波浪幕布」，已发布到 Release `v0.6.1-eink`）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-wave-arm64-v8a.apk`（只读版 + 墨书版式 + 「无动画」默认 + 波浪幕布 / 墨闪刷新两种可选软件翻页动效，22.88 MB，SHA-256 `8513e86cc6e62703cd3c3b80c993b8b629ba4df6d91bc16f80400f7206700bde`）；同签名可覆盖安装保留登录状态。对照用的「分条刷新」版本（`…-wavecurtain-…`）与更早的 `…-inkui-ripple-…` 均已被本版取代。
 
 > 2026-12-18 更新（「素笺」版式 + 内嵌思源宋体 + 读完回答进下一个回答）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk`（30,331,140 字节，SHA-256 `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c`，bundle 从 8.8 MB 增至 19.8 MB；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk)）。
+
+> 2026-12-19 更新（原生音量键翻页，见 §3.7）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`；在素笺版基础上原生注入 `MainActivity.dispatchKeyEvent`：音量下=点屏幕右侧、音量上=点屏幕左侧，仅在首页 / 阅读器等有翻页区的界面接管；同签名可覆盖安装并保留登录状态；当前为本地构建，尚未上传 Release）。
 
 安装提示：
 
