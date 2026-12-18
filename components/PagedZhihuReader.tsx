@@ -11,20 +11,23 @@ import {
   Linking,
   Pressable,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
-import RenderHtml from 'react-native-render-html';
+import RenderHtml, { defaultSystemFonts } from 'react-native-render-html';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import { useThemeColor } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
+import { InkPageNo } from '@/components/InkOrnament';
 import { InkRevealCurtain } from '@/components/InkRevealCurtain';
 import { renderers as zhihuRenderers } from '@/features/rich-content/components/ZhihuContent';
 import {
   INK,
   INK_MUTED,
+  INK_SERIF,
+  INK_SERIF_BOLD,
+  INK_SOFT,
   INK_TEXT,
   PAPER,
 } from '@/constants/inkTheme';
@@ -44,10 +47,16 @@ import {
   type HtmlPiece,
 } from '@/utils/pagedHtmlSplit';
 
-const H_PADDING = 20;
+const H_PADDING = 22;
 /** 页脚页码区高度（dp）：正文排版时预留，避免最后一行压到页码 */
-const PAGE_FOOTER_H = 26;
+const PAGE_FOOTER_H = 30;
 const IGNORED_DOM_TAGS = ['noscript'];
+/**
+ * react-native-render-html 会按 systemFonts 白名单过滤 CSS fontFamily，
+ * 不登记的字体（运行时 loadAsync 的 InkSerif / InkSerifBold）会被静默丢弃回退系统无衬线，
+ * 所以必须把「素笺」衬线字族一并登记。
+ */
+const SYSTEM_FONTS = [...defaultSystemFonts, INK_SERIF, INK_SERIF_BOLD];
 
 interface HtmlConfig {
   contentWidth: number;
@@ -115,6 +124,7 @@ const HtmlBlockView = React.memo(function HtmlBlockView({
       classesStyles={cfg.classesStyles}
       domVisitors={cfg.domVisitors}
       renderersProps={cfg.renderersProps}
+      systemFonts={SYSTEM_FONTS}
       ignoredDomTags={IGNORED_DOM_TAGS}
       defaultTextProps={cfg.defaultTextProps}
     />
@@ -315,58 +325,73 @@ export function PagedZhihuReader({
     };
     const bodySize = 17.5 * fontSizeScale;
     const bodyLine = 17.5 * lineHeightScale;
-    // 墨书版式：纯黑墨字、纸白页面、黑色下划线链接、方角图片，尽量不用彩色
+    // 「素笺」版式：纯黑墨字、纸白页面、衬线正文、细墨线分隔，尽量不用彩色
     const tagsStyles = {
       p: {
         color: INK_TEXT,
+        fontFamily: INK_SERIF,
         fontSize: bodySize,
         lineHeight: bodyLine,
-        marginBottom: 15,
+        letterSpacing: 0.2,
+        marginBottom: 16,
         marginTop: 0,
       },
-      b: { color: INK_TEXT, fontWeight: 'bold' },
-      strong: { color: INK_TEXT, fontWeight: 'bold' },
-      em: { fontStyle: 'italic' },
-      img: { borderRadius: 2, marginVertical: 12, display: 'inline' },
+      // expo-font 只按 Typeface.NORMAL 注册运行时光栅字族：凡是 fontFamily 指向
+      // InkSerif / InkSerifBold 的节点都必须把 fontWeight 固定为 normal，
+      // 否则 RN 会按 BOLD 槽位找字体失败而回退到系统无衬线粗体。
+      b: { color: INK, fontFamily: INK_SERIF_BOLD, fontWeight: 'normal' },
+      strong: { color: INK, fontFamily: INK_SERIF_BOLD, fontWeight: 'normal' },
+      // 宋体没有真斜体，italic 会让 Roboto 回退成无衬线；用粗衬线作强调
+      em: { fontStyle: 'normal', color: INK, fontFamily: INK_SERIF_BOLD },
+      img: { borderRadius: 2, marginVertical: 14, display: 'inline' },
       blockquote: {
-        borderLeftWidth: 3,
-        borderLeftColor: INK,
+        borderLeftWidth: 1,
+        borderLeftColor: INK_SOFT,
         paddingLeft: 14,
-        paddingRight: 10,
+        paddingRight: 8,
         backgroundColor: 'transparent',
-        paddingVertical: 8,
-        marginVertical: 14,
+        paddingVertical: 6,
+        marginVertical: 16,
         fontSize: bodySize,
         lineHeight: bodyLine,
-        color: INK_MUTED,
+        fontFamily: INK_SERIF,
+        letterSpacing: 0.2,
+        color: INK_SOFT,
       },
       h1: {
         color: INK,
+        fontFamily: INK_SERIF_BOLD,
+        fontWeight: 'normal',
         fontSize: 22 * fontSizeScale,
-        fontWeight: 'bold',
-        marginTop: 26,
-        marginBottom: 12,
+        marginTop: 28,
+        marginBottom: 14,
         lineHeight: 22 * lineHeightScale,
+        letterSpacing: 0.5,
       },
       h2: {
         color: INK,
+        fontFamily: INK_SERIF_BOLD,
+        fontWeight: 'normal',
         fontSize: 20 * fontSizeScale,
-        fontWeight: 'bold',
-        marginTop: 22,
-        marginBottom: 10,
+        marginTop: 24,
+        marginBottom: 12,
         lineHeight: 20 * lineHeightScale,
+        letterSpacing: 0.5,
       },
       h3: {
         color: INK,
+        fontFamily: INK_SERIF_BOLD,
+        fontWeight: 'normal',
         fontSize: 18.5 * fontSizeScale,
-        fontWeight: 'bold',
-        marginTop: 18,
+        marginTop: 20,
         marginBottom: 8,
         lineHeight: 18.5 * lineHeightScale,
+        letterSpacing: 0.4,
       },
       ul: {
         paddingLeft: 20,
         color: INK_TEXT,
+        fontFamily: INK_SERIF,
         marginVertical: 8,
         fontSize: bodySize,
         lineHeight: bodyLine,
@@ -374,6 +399,7 @@ export function PagedZhihuReader({
       ol: {
         paddingLeft: 20,
         color: INK_TEXT,
+        fontFamily: INK_SERIF,
         marginVertical: 8,
         fontSize: bodySize,
         lineHeight: bodyLine,
@@ -381,33 +407,35 @@ export function PagedZhihuReader({
       li: {
         marginBottom: 6,
         color: INK_TEXT,
+        fontFamily: INK_SERIF,
         fontSize: bodySize,
         lineHeight: bodyLine,
       },
       hr: {
         height: 1,
-        backgroundColor: INK,
-        marginVertical: 22,
+        backgroundColor: '#C6C6C6',
+        marginVertical: 24,
       },
-      figure: { marginVertical: 12, alignItems: 'center' },
+      figure: { marginVertical: 14, alignItems: 'center' },
       figcaption: {
         color: INK_MUTED,
-        fontSize: 13 * fontSizeScale,
-        marginTop: 6,
+        fontFamily: INK_SERIF,
+        fontSize: 12.5 * fontSizeScale,
+        letterSpacing: 0.4,
+        marginTop: 8,
         textAlign: 'center',
-        opacity: 0.8,
       },
       span: { color: INK_TEXT },
       div: { color: INK_TEXT },
       a: {
         color: INK,
         textDecorationLine: 'underline',
-        textDecorationColor: INK,
+        textDecorationColor: INK_MUTED,
       },
       code: {
-        backgroundColor: '#EFEFEF',
+        backgroundColor: '#F3F3F3',
         borderWidth: 1,
-        borderColor: '#CCCCCC',
+        borderColor: '#DCDCDC',
         borderRadius: 2,
         paddingHorizontal: 5,
         paddingVertical: 2,
@@ -781,9 +809,7 @@ export function PagedZhihuReader({
               <>
                 {renderPageBlocks(pageBlocks)}
                 <View style={styles.pageFooter} pointerEvents="none">
-                  <Text style={styles.pageFooterText}>
-                    {`— ${pi + 1} / ${pages.length} —`}
-                  </Text>
+                  <InkPageNo index={pi} total={pages.length} />
                 </View>
               </>
             );
@@ -833,6 +859,7 @@ export function PagedZhihuReader({
                   classesStyles={cfg.classesStyles}
                   domVisitors={cfg.domVisitors}
                   renderersProps={cfg.renderersProps}
+                  systemFonts={SYSTEM_FONTS}
                   ignoredDomTags={IGNORED_DOM_TAGS}
                   defaultTextProps={cfg.defaultTextProps}
                 />
@@ -930,13 +957,6 @@ const styles = StyleSheet.create({
     height: PAGE_FOOTER_H,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  pageFooterText: {
-    color: '#7A7A7A',
-    fontSize: 11.5,
-    fontWeight: '600',
-    letterSpacing: 1.6,
-    includeFontPadding: false,
   },
   flashCurtain: {
     ...StyleSheet.absoluteFillObject,

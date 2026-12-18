@@ -32,6 +32,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { resolveThemeColors } from '@/constants/theme';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { consumeAppClipboardText } from '@/utils/clipboard';
+import { loadInkFonts } from '@/utils/inkFonts';
 import { shouldRetryQuery } from '@/utils/query';
 
 Sentry.init({
@@ -196,13 +197,29 @@ function RootLayout() {
     };
   }, []);
 
-  // 这里简单处理：如果以后需要加载字体，可以写在这里
+  // 「素笺」版式：运行时加载思源宋体（GB2312 常用字子集，内嵌 base64 → 缓存文件 → expo-font），
+  // 加载完成后才渲染，避免正文分页先按系统无衬线字体测量、换字体后高度错位。
+  const [fontsReady, setFontsReady] = useState(false);
   useEffect(() => {
-    if (hasThemeHydrated) {
+    let alive = true;
+    loadInkFonts().finally(() => {
+      if (alive) setFontsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hasThemeHydrated && fontsReady) {
       void SplashScreen.hideAsync();
     }
-  }, [hasThemeHydrated]);
+  }, [hasThemeHydrated, fontsReady]);
   // throw new Error('test')
+  if (!fontsReady) {
+    return null;
+  }
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryClientProvider client={queryClient}>

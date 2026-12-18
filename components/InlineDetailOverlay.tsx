@@ -10,6 +10,7 @@ import { recordReadHistory } from '@/api/zhihu/history';
 import { AnswerDetailView } from '@/components/AnswerDetailView';
 import { BouncyButton } from '@/components/BouncyButton';
 import { Text, View } from '@/components/Themed';
+import { INK_SERIF_BOLD } from '@/constants/inkTheme';
 import {
   getNeighborAnswerIds,
   RICH_CONTENT_STALE_TIME,
@@ -48,8 +49,11 @@ export function InlineDetailOverlay({
 
   // 左右滑动切换同一问题下的回答：内嵌模式下自己维护当前回答 ID
   const [activeId, setActiveId] = useState(target.id);
+  // 读完回答后等待「下一个回答」加载的标记：页数据到了会自动切过去
+  const pendingNextRef = React.useRef(false);
   useEffect(() => {
     setActiveId(target.id);
+    pendingNextRef.current = false;
   }, [target.id]);
 
   // 当前回答（仅在 target 没带 questionId 时用它补全问题 ID，与详情页共用缓存）
@@ -71,6 +75,7 @@ export function InlineDetailOverlay({
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isLoading: answersLoading,
   } = useZhihuInfiniteQuery({
     queryKey: ['question-answers', questionId, 'default'],
     queryFn: async ({ pageParam = 0 }) => {
@@ -95,20 +100,77 @@ export function InlineDetailOverlay({
     return Array.from(new Set(combined));
   }, [answersData, target.id]);
 
+  /**
+   * 进入同一问题的下一个回答。
+   * 返回 true 表示「已经切换」或「正在等下一批回答加载，到货后自动切换」；
+   * 返回 false 表示这个回答已经是该问题的最后一个回答。
+   */
+  const goNextAnswer = useCallback((): boolean => {
+    if (!questionId) return false;
+    const index = answerIds.indexOf(activeId);
+    if (index >= 0 && index + 1 < answerIds.length) {
+      pendingNextRef.current = false;
+      setActiveId(answerIds[index + 1]);
+      return true;
+    }
+    // 列表还没加载完，或者还有下一页回答：等数据到了自动切
+    if (hasNextPage || answersLoading) {
+      pendingNextRef.current = true;
+      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      return true;
+    }
+    return false;
+  }, [
+    activeId,
+    answerIds,
+    answersLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    questionId,
+  ]);
+
+  // 正在等下一个回答：数据一到就切过去；若加载完确认没有更多回答，则退回列表
+  useEffect(() => {
+    if (!pendingNextRef.current) return;
+    const index = answerIds.indexOf(activeId);
+    if (index >= 0 && index + 1 < answerIds.length) {
+      pendingNextRef.current = false;
+      setActiveId(answerIds[index + 1]);
+      return;
+    }
+    if (!answersLoading && !isFetchingNextPage && !hasNextPage) {
+      pendingNextRef.current = false;
+      onExitNext();
+    }
+  }, [
+    activeId,
+    answerIds,
+    answersLoading,
+    hasNextPage,
+    isFetchingNextPage,
+    onExitNext,
+  ]);
+
   const handleSwitchAnswer = useCallback(
     (direction: 1 | -1) => {
-      const index = answerIds.indexOf(activeId);
-      if (index < 0) return;
-      const next = index + direction;
-      if (next < 0) return;
-      if (next >= answerIds.length) {
-        if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (direction === 1) {
+        goNextAnswer();
         return;
       }
-      setActiveId(answerIds[next]);
+      const index = answerIds.indexOf(activeId);
+      if (index <= 0) return;
+      setActiveId(answerIds[index - 1]);
     },
-    [activeId, answerIds, fetchNextPage, hasNextPage, isFetchingNextPage],
+    [activeId, answerIds, goNextAnswer],
   );
+
+  // 读到这个回答的最后一页再点屏幕右侧：先进入同一问题的下一个回答，
+  // 只有已经是该问题最后一个回答时才退回列表、翻到下一张卡片
+  const handleExitNext = useCallback(() => {
+    if (goNextAnswer()) return;
+    onExitNext();
+  }, [goNextAnswer, onExitNext]);
 
   // 预取相邻回答，左右切换时不用等加载
   useEffect(() => {
@@ -157,7 +219,7 @@ export function InlineDetailOverlay({
         isFocused
         onSwitchAnswer={handleSwitchAnswer}
         onExitPrev={onClose}
-        onExitNext={onExitNext}
+        onExitNext={handleExitNext}
       />
 
       {/* 墨刊式页眉：返回 + 问题标题，底部一道墨线 */}
@@ -225,9 +287,9 @@ const styles = StyleSheet.create({
   topTitle: {
     flex: 1,
     color: '#000000',
-    fontFamily: 'serif',
+    fontFamily: INK_SERIF_BOLD,
     fontSize: 16.5,
-    fontWeight: 'bold',
+    letterSpacing: 0.4,
     includeFontPadding: false,
   },
 });

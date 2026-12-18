@@ -155,7 +155,7 @@ export default function PinDetailScreen() {
           你似乎来到了没有知识存在的荒原
         </Text>
         <Text type="secondary" className="text-xs text-center mb-6">
-          该想法可能已被删除、失效或暂不可见 喵~
+          该想法可能已被删除、失效或暂不可见
         </Text>
         <BouncyButton
           onPress={() => router.back()}

@@ -542,7 +542,7 @@ export default function ReplyDetailScreen() {
               </View>
             ) : (
               <View className="flex-1 items-center justify-center mt-[50px] bg-transparent">
-                <Text type="secondary">暂无回复喵~</Text>
+                <Text type="secondary">暂无回复</Text>
               </View>
             )
           }

@@ -28,6 +28,7 @@ import { StableAvatar } from '@/components/StableAvatar';
 import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { INK_SERIF_BOLD } from '@/constants/inkTheme';
 import { RICH_CONTENT_STALE_TIME } from '@/features/rich-content';
 import { PagedZhihuReader } from '@/components/PagedZhihuReader';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
@@ -224,7 +225,7 @@ export default function ArticleDetail() {
           你似乎来到了没有知识存在的荒原
         </Text>
         <Text type="secondary" className="text-xs text-center mb-6">
-          该文章可能已被删除、失效或暂不可见 喵~
+          该文章可能已被删除、失效或暂不可见
         </Text>
         <BouncyButton
           onPress={() => router.back()}
@@ -428,7 +429,7 @@ export default function ArticleDetail() {
           paddingTop: insets.top,
           height: 52 + insets.top,
           backgroundColor: '#FFFFFF',
-          borderBottomWidth: 1.5,
+          borderBottomWidth: 1,
           borderBottomColor: '#000000',
         }}
         pointerEvents="box-none"
@@ -437,13 +438,17 @@ export default function ArticleDetail() {
           onPress={() => router.back()}
           className="w-10 h-10 justify-center items-center z-50"
         >
-          <Ionicons name="chevron-back" size={26} color="#000000" />
+          <Ionicons name="chevron-back" size={24} color="#000000" />
         </BouncyButton>
 
         <Text
           numberOfLines={1}
-          className="flex-1 text-center text-[16px] font-bold mx-2"
-          style={{ color: '#000000', fontFamily: 'serif' }}
+          className="flex-1 text-center text-[16.5px] mx-2"
+          style={{
+            color: '#000000',
+            fontFamily: INK_SERIF_BOLD,
+            letterSpacing: 0.4,
+          }}
         >
           {data?.title || (isDaily ? '知乎日报' : '文章')}
         </Text>
@@ -452,7 +457,7 @@ export default function ArticleDetail() {
           onPress={() => setIsSharing(true)}
           className="w-10 h-10 justify-center items-center z-50"
         >
-          <Ionicons name="share-outline" size={22} color="#000000" />
+          <Ionicons name="share-outline" size={21} color="#000000" />
         </BouncyButton>
       </View>
 
@@ -481,14 +486,14 @@ export default function ArticleDetail() {
           style={{
             bottom: 0,
             backgroundColor: '#FFFFFF',
-            borderTopWidth: 1.5,
+            borderTopWidth: 1,
             borderTopColor: '#000000',
             paddingBottom: insets.bottom,
           }}
         >
           <View
             className="flex-row items-center px-5 bg-transparent"
-            style={{ height: 58 }}
+            style={{ height: 56 }}
           >
             <View className="flex-row items-center bg-transparent">
               <LikeButton

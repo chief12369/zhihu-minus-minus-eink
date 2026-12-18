@@ -365,7 +365,7 @@ export default function GuestDetailScreen() {
             className="text-[13px] text-center mb-6 leading-5 px-3"
             style={{ color: secondaryTextColor }}
           >
-            录后后可以发表精彩热评、点赞优质回答，并一键关注您喜爱的创作者哦~
+            登录后可以发表精彩热评、点赞优质回答，并一键关注您喜爱的创作者。
           </Text>
 
           {/* 登录按钮 */}

@@ -21,6 +21,7 @@ import { ShareMenu } from '@/components/ShareMenu';
 import { Text, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors from '@/constants/Colors';
+import { INK_SERIF_BOLD } from '@/constants/inkTheme';
 import {
   getNeighborAnswerIds,
   RICH_CONTENT_STALE_TIME,
@@ -242,10 +243,7 @@ export default function AnswerDetailScreen() {
           style={[
             StyleSheet.absoluteFillObject,
             {
-              backgroundColor:
-                colorScheme === 'dark'
-                  ? 'rgba(0,0,0,0.6)'
-                  : 'rgba(255,255,255,0.6)',
+              backgroundColor: '#FFFFFF',
             },
             headerBgStyle,
           ]}
@@ -257,7 +255,7 @@ export default function AnswerDetailScreen() {
           onPress={() => router.back()}
           className="w-10 h-10 justify-center items-center z-50 rounded-full"
         >
-          <Ionicons name="chevron-back" size={28} color={textColor} />
+          <Ionicons name="chevron-back" size={24} color="#000000" />
         </BouncyButton>
 
         {/* 可折叠/淡出的内容区域 (标题和分享按钮) */}
@@ -274,7 +272,7 @@ export default function AnswerDetailScreen() {
                 `/question/${initialAnswer?.question?.id || questionId}`,
               )
             }
-            style={{ paddingTop: 8 }}
+            style={{ paddingTop: 7 }}
           >
             <Reanimated.View
               sharedTransitionTag={`title-${questionId || id}`}
@@ -282,7 +280,12 @@ export default function AnswerDetailScreen() {
               className="bg-transparent"
             >
               <Text
-                className="text-[18px] font-bold leading-6"
+                className="text-[17.5px] leading-6"
+                style={{
+                  color: '#000000',
+                  fontFamily: INK_SERIF_BOLD,
+                  letterSpacing: 0.4,
+                }}
                 numberOfLines={2}
               >
                 {initialAnswer?.question?.title ||
@@ -297,7 +300,7 @@ export default function AnswerDetailScreen() {
             onPress={handleShareClick}
             className="w-10 h-10 justify-center items-center rounded-full"
           >
-            <Ionicons name="share-outline" size={24} color={textColor} />
+            <Ionicons name="share-outline" size={21} color="#000000" />
           </BouncyButton>
         </Reanimated.View>
       </View>

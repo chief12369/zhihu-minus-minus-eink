@@ -16,6 +16,7 @@ import {
 } from '@/api/zhihu';
 import Colors from '@/constants/Colors';
 import { colors } from '@/constants/designTokens';
+import { INK_SERIF_BOLD } from '@/constants/inkTheme';
 import { updateContentInteractionCaches } from '@/utils/contentCache';
 import { showToast } from '@/utils/toast';
 import { getZhihuErrorMessage } from '@/utils/zhihuError';
@@ -175,8 +176,11 @@ export const LikeButton = ({
           />
           {variant === 'minimal' && (
             <Text
-              className="text-sm ml-0.5 font-bold"
+              className="text-sm ml-0.5"
               style={{
+                // 「素笺」：数字用衬线粗体字族（fontFamily 已指向粗体字重，不能再叠 fontWeight: bold）
+                fontFamily: INK_SERIF_BOLD,
+                letterSpacing: 0.4,
                 color: isUpvoted ? tintColor : colors[colorScheme].iconMuted,
               }}
             >

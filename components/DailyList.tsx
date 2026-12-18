@@ -1,5 +1,7 @@
 import { InkPager, type InkPagerHandle } from '@/components/InkPager';
+import { InkDiamond } from '@/components/InkOrnament';
 import { DailyInkPage, InkEmptyState } from '@/components/InkPages';
+import { INK_SERIF_BOLD } from '@/constants/inkTheme';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useMemo } from 'react';
@@ -208,15 +210,14 @@ export const DailyList = React.forwardRef<
           alignItems: 'center',
         }}
       >
-        <View style={{ width: 14, height: 14, backgroundColor: '#000000' }} />
+        <InkDiamond size={7} />
         <Text
           style={{
             color: '#000000',
-            fontFamily: 'serif',
+            fontFamily: INK_SERIF_BOLD,
             fontSize: 16,
-            fontWeight: '700',
-            letterSpacing: 3,
-            marginTop: 14,
+            letterSpacing: 4,
+            marginTop: 16,
           }}
         >
           正在排版…

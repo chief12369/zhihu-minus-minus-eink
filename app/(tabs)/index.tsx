@@ -54,6 +54,12 @@ import {
 } from '@/components/InlineDetailOverlay';
 import { InkPager, type InkPagerHandle } from '@/components/InkPager';
 import {
+  InkBrushStroke,
+  InkDiamond,
+  InkSeal,
+} from '@/components/InkOrnament';
+import { INK_SERIF_BOLD } from '@/constants/inkTheme';
+import {
   extractFeedBody,
   FeedInkPage,
   InkEmptyState,
@@ -118,6 +124,7 @@ const AUTO_HIDE_NAV_TABS: readonly TabType[] = [
   'daily',
 ];
 const TOP_NAV_HEIGHT = 50;
+const BOTTOM_INDICATOR_WIDTH = 20;
 const BOTTOM_NAV_HEIGHT = 64;
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
 const AnimatedFlashList = Animated.createAnimatedComponent(
@@ -433,8 +440,10 @@ export default function HomeScreen() {
       Extrapolate.CLAMP,
     );
 
+    const indicatorOffset = (iconWidth - BOTTOM_INDICATOR_WIDTH) / 2;
+
     return {
-      transform: [{ translateX }],
+      transform: [{ translateX: translateX + indicatorOffset }],
     };
   });
 
@@ -506,16 +515,16 @@ export default function HomeScreen() {
         })}
       </AnimatedPagerView>
 
-      {/* 2. 顶部墨刊报头 (Home 专属)：印章 + 滑动墨线 + 搜索 */}
+      {/* 2. 顶部素笺报头 (Home 专属)：线描印章 + 一抹墨痕 + 搜索 */}
       <Animated.View
         style={[styles.topNavContainer, { top: insets.top }, topNavAnimStyle]}
       >
         <View style={styles.topNav}>
-          <View style={styles.brandSeal}>
-            <Text style={styles.brandSealText}>知</Text>
-          </View>
+          <InkSeal size={26} style={styles.brandSeal} />
           <View style={styles.topTabs}>
-            <Animated.View style={[styles.topPill, topIndicatorStyle]} />
+            <Animated.View style={[styles.topPill, topIndicatorStyle]}>
+              <InkBrushStroke width={20} height={5} />
+            </Animated.View>
             {currentTabs
               .filter((t) => !['publish', 'profile'].includes(t))
               .map((tab, index) => {
@@ -537,7 +546,7 @@ export default function HomeScreen() {
                       label={labels[tab]}
                       scrollX={scrollX}
                       activeColor="#000000"
-                      inactiveColor="#8E8E8E"
+                      inactiveColor="#9A9A9A"
                     />
                   </BouncyButton>
                 );
@@ -547,7 +556,7 @@ export default function HomeScreen() {
             onPress={() => router.push('/search')}
             style={styles.searchBtn}
           >
-            <Ionicons name="search" size={22} color="#000000" />
+            <Ionicons name="search-outline" size={21} color="#000000" />
           </BouncyButton>
         </View>
       </Animated.View>
@@ -565,14 +574,10 @@ export default function HomeScreen() {
           ]}
         >
           <View style={styles.bottomNavItems}>
-            {/* 联动指示器：选中项下方的短墨线 */}
-            <Animated.View
-              style={[
-                styles.bottomIndicator,
-                { width: bottomCapsuleWidth },
-                bottomIndicatorStyle,
-              ]}
-            />
+            {/* 联动指示器：选中项下方的一抹墨痕 */}
+            <Animated.View style={[styles.bottomIndicator, bottomIndicatorStyle]}>
+              <InkBrushStroke width={BOTTOM_INDICATOR_WIDTH} height={5} />
+            </Animated.View>
 
             {currentTabs.some((t) => !['publish', 'profile'].includes(t)) && (
               <BottomTabIcon
@@ -582,14 +587,8 @@ export default function HomeScreen() {
                       (t) => !['publish', 'profile'].includes(t),
                     ).length && scrolledTabs[currentPage]
                 }
-                icon={
-                  currentPage <
-                  currentTabs.filter(
-                    (t) => !['publish', 'profile'].includes(t),
-                  ).length
-                    ? 'home'
-                    : 'home-outline'
-                }
+                icon="home-outline"
+                label="首页"
                 active={
                   currentPage <
                   currentTabs.filter(
@@ -603,7 +602,7 @@ export default function HomeScreen() {
                     (t) => !['publish', 'profile'].includes(t),
                   ).length
                     ? '#000000'
-                    : '#8E8E8E'
+                    : '#9A9A9A'
                 }
                 width={bottomCapsuleWidth}
               />
@@ -611,34 +610,30 @@ export default function HomeScreen() {
 
             {currentTabs.includes('publish') && (
               <BottomTabIcon
-                icon={
-                  currentTabs[currentPage] === 'publish' ? 'add-circle' : 'add'
-                }
+                icon="add"
+                label="创作"
                 active={currentTabs[currentPage] === 'publish'}
                 onPress={() => handleTabPress(currentTabs.indexOf('publish'))}
                 color={
                   currentTabs[currentPage] === 'publish'
                     ? '#000000'
-                    : '#8E8E8E'
+                    : '#9A9A9A'
                 }
-                size={currentTabs[currentPage] === 'publish' ? 28 : 24}
+                size={25}
                 width={bottomCapsuleWidth}
               />
             )}
 
             {currentTabs.includes('profile') && (
               <BottomTabIcon
-                icon={
-                  currentTabs[currentPage] === 'profile'
-                    ? 'person'
-                    : 'person-outline'
-                }
+                icon="person-outline"
+                label="我的"
                 active={currentTabs[currentPage] === 'profile'}
                 onPress={() => handleTabPress(currentTabs.indexOf('profile'))}
                 color={
                   currentTabs[currentPage] === 'profile'
                     ? '#000000'
-                    : '#8E8E8E'
+                    : '#9A9A9A'
                 }
                 width={bottomCapsuleWidth}
               />
@@ -726,8 +721,10 @@ function BottomTabIcon({
   icon,
   onPress,
   color,
-  size = 24,
+  size = 22,
   isScrollTop,
+  active,
+  label,
   width,
 }: {
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -736,6 +733,7 @@ function BottomTabIcon({
   size?: number;
   active?: boolean;
   isScrollTop?: boolean;
+  label?: string;
   width?: number;
 }) {
   // 动画状态
@@ -761,18 +759,29 @@ function BottomTabIcon({
         onPress={onPress}
         style={{
           width: width || 44,
-          height: 44,
-          borderRadius: 22,
+          height: 52,
+          borderRadius: 26,
           justifyContent: 'center',
           alignItems: 'center',
         }}
       >
-        <Animated.View style={animatedStyle}>
+        <Animated.View style={[animatedStyle, styles.bottomTabInner]}>
           <Ionicons
             name={isScrollTop ? 'arrow-up-circle' : icon}
-            size={isScrollTop ? size + 4 : size}
-            color={isScrollTop ? color : color}
+            size={isScrollTop ? size + 2 : size}
+            color={color}
           />
+          {label ? (
+            <Text
+              style={[
+                styles.bottomLabel,
+                { color, fontWeight: active ? 'bold' : 'normal' },
+              ]}
+              numberOfLines={1}
+            >
+              {label}
+            </Text>
+          ) : null}
         </Animated.View>
       </BouncyButton>
     </View>
@@ -1341,17 +1350,14 @@ const FeedList = React.forwardRef<
             alignItems: 'center',
           }}
         >
-          <View
-            style={{ width: 14, height: 14, backgroundColor: '#000000' }}
-          />
+          <InkDiamond size={7} />
           <Text
             style={{
               color: '#000000',
-              fontFamily: 'serif',
+              fontFamily: INK_SERIF_BOLD,
               fontSize: 16,
-              fontWeight: '700',
-              letterSpacing: 3,
-              marginTop: 14,
+              letterSpacing: 4,
+              marginTop: 16,
             }}
           >
             正在排版…
@@ -1657,37 +1663,25 @@ function parseHotData(item: RawFeedItem, index: number): HotItem {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   pager: { flex: 1 },
-  // 顶部：通栏纸白报头 + 底部墨线，左侧「知」字印章，选中项下方滑动墨线
+  // 顶部：通栏纸白报头 + 一道细墨线，左侧线描「知」字印章，选中项下方一抹墨痕
   topNavContainer: {
     position: 'absolute',
     left: 0,
     right: 0,
     zIndex: 100,
     backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1.5,
+    borderBottomWidth: 1,
     borderBottomColor: '#000000',
   },
   topNav: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 16,
+    paddingLeft: 18,
     paddingRight: 8,
     height: TOP_NAV_HEIGHT,
   },
   brandSeal: {
-    width: 24,
-    height: 24,
-    backgroundColor: '#000000',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  brandSealText: {
-    color: '#FFFFFF',
-    fontFamily: 'serif',
-    fontSize: 15,
-    fontWeight: '900',
-    includeFontPadding: false,
+    marginRight: 12,
   },
   topTabs: {
     flexDirection: 'row',
@@ -1705,18 +1699,19 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   navText: {
-    fontSize: 15.5,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 1.6,
     includeFontPadding: false,
   },
   topPill: {
     position: 'absolute',
     width: 54,
-    height: 3,
+    height: 5,
     left: 0,
-    bottom: 5,
-    backgroundColor: '#000000',
+    bottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   searchBtn: {
     width: 40,
@@ -1725,7 +1720,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
-  // 底部：整宽贴边的书页页脚，顶部一道墨线，选中项下方短墨线
+  // 底部：整宽贴边的书页页脚，顶部一道细墨线，选中项下方一抹墨痕 + 小字
   bottomBarContainer: {
     position: 'absolute',
     left: 0,
@@ -1733,7 +1728,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 1001,
     backgroundColor: '#FFFFFF',
-    borderTopWidth: 1.5,
+    borderTopWidth: 1,
     borderTopColor: '#000000',
   },
   bottomNavItems: {
@@ -1749,11 +1744,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  bottomTabInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomLabel: {
+    marginTop: 3,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    includeFontPadding: false,
+  },
   bottomIndicator: {
     position: 'absolute',
-    height: 3,
-    left: 10,
-    bottom: 0,
-    backgroundColor: '#000000',
+    width: BOTTOM_INDICATOR_WIDTH,
+    height: 5,
+    left: 0,
+    bottom: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

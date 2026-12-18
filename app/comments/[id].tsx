@@ -502,7 +502,7 @@ export default function CommentScreen() {
               </View>
             ) : (
               <View className="flex-1 items-center justify-center mt-[100px] bg-transparent">
-                <Text type="secondary">暂无评论 喵~</Text>
+                <Text type="secondary">暂无评论</Text>
               </View>
             )
           }

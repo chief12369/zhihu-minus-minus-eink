@@ -42,11 +42,12 @@
 | 点按区域 | 行为 |
 | --- | --- |
 | 左侧 | 上一页；已在第一页时**退出阅读**回到首页 |
-| 右侧 | 下一页；已在最后一页时**自动切到下一条首页内容** |
+| 右侧 | 下一页；已在最后一页时**进入同一问题的下一个回答**（下一批回答未加载完时自动等待并切过去）；只有已是该问题最后一个回答时，才退回首页并翻下一条内容 |
 | 中间 | 正文内链接、图片、选字等原有交互 |
 
 - 正文在打开时**一次性划分为固定页面**：第一页填满，最后一页不足一屏时下半部分留白；翻页只切页，不再重新滚动或刷新。
 - 回答之间的切换仍保留左右滑动；阅读器顶部的作者行、底部的元信息与正文**同一帧出现**，不会出现「先出正文再跳标题」。
+- 阅读界面为「素笺」版式（见 §3.6）：纸白底、墨黑字、思源宋体（GB2312 子集内嵌）正文与标题、细墨线分隔、题饰「— ◇ ·」、描边「展开全文」按钮；不使用波浪号（`~` / `～`）装饰与文案。
 
 ---
 
@@ -143,6 +144,40 @@
   - `PagedZhihuReader` 正文阅读器（31 页）波浪幕布翻页、页脚页码同步正确；
   - 正式包（90ms 步进）覆盖安装后首页真实数据正常，点按翻页 1 秒后为第 2 / 6 页；设置页只列出「无动画 / 波浪幕布 / 墨闪刷新」三项，选中「波浪幕布」后文案与说明正确。
 
+### 3.6 「素笺」版式（UI/UX Pro Max 设计系统 + 内嵌思源宋体）
+
+用 `ui-ux-pro-max` 生成设计系统（Editorial Classic 全衬线书卷感 + Swiss Modernism 2.0 留白 / 单色 / 细线 + Noto Serif 中文衬线建议），沉淀为 `design-system/zhihu-ink/MASTER.md`，代码里叫「素笺」：纸白 / 墨黑 / 极少量中性灰，1dp 细墨线、空心菱形、线描小插画，主按钮改为 1dp 描边白底，全站衬线字。
+
+**改动一览**
+
+| 位置 | 改动 |
+| --- | --- |
+| 首页顶栏 | 线描「知」字印章（26dp 细框 + 衬线字）；选中标签指示改为 20×5 **直墨线**「选中横」；未选中 `#9A9A9A`；线性搜索图标 21dp |
+| 首页底栏 | 贴底通栏页脚 + 1dp 顶墨线；图标 25dp + 10dp 小字（首页 / 创作 / 我的），选中项下方一道 20×5 直墨线 |
+| 信息流页 `InkPageFrame` | 左右 25dp；眉首「◇ 栏目 · 作者 · 类型 …… 赞同 · 评论」+ 1dp 墨线；标题 `InkSerifBold` 23/34 字距 0.5；标题下**题饰** `InkFlourish`（短横 + 空心菱形 + 一点 `—◇·`）；正文 `InkSerif` 17.5/31 字距 0.2；「展开全文」改为白底 1dp 黑框描边按钮（50dp 高、衬线 15.5 / 字距 5 + chevron 图标）；页码 `InkPageNo`（两段 14dp 墨线夹 `1 / 11`） |
+| 正文阅读器 `PagedZhihuReader` | 正文、引用、列表、标题、图注全部衬线；`b/strong/em` 与 `h1–h3` 用 `InkSerifBold` 且强制 `fontWeight: 'normal'`（见下方字体说明）；引用块 1dp 左墨线；分隔线 `#C6C6C6`；页脚 `InkPageNo` |
+| 回答详情 / 内嵌阅读 | 作者名与头部问题标题 `InkSerifBold`；简介字距 0.4；「关注」按钮 1dp 描边（未关注黑框黑字 / 已关注浅灰框灰字）；元信息行顶部 1dp 线 + `InkSerif` 12 号；底部操作条顶部 1dp 线、内层 56dp；点赞数用 `InkSerifBold` |
+| 文章页 | 报头 1dp 底墨线 + 衬线标题；页脚 1dp 顶墨线 |
+| 空态 / 加载态 | 「排版中」改为空心菱形 `◇` + 衬线字距 4 的「正在排版…」；空态远山孤月线描 `InkEmptyArt`（132×92）+ 衬线标题 + 描边按钮 |
+| 其它 | 清掉用户可见文案里的波浪号：`暂无评论 喵~` / `暂无回复喵~` / `该回答可能已被删除、失效或暂不可见 喵~` / `该文章…喵~` / `该想法…喵~` / 游客提示 `…哦~` 均改为不带 `~` 的句子（并修掉「录后后」错字为「登录后」） |
+
+**思源宋体内嵌方案（为什么不是普通 `useFonts(require('./x.otf'))`）**
+
+- YOTA Y3（Android 7.1.1）系统只有 DroidSans / NotoSansCJK，`fontFamily: 'serif'` 实际渲染为无衬线；本分支 APK 是通过替换底包 `assets/index.android.bundle` 生成的，底包里**没有** `res/raw` / 字体资源命名空间，`expo-font` 的 `require('../assets/fonts/x.otf')` 会因找不到 `raw/...` 资源而不进包。
+- 方案：从 Noto CJK 官方 Release 取 `Noto Serif CJK SC`（OFL 许可，许可证见 `assets/fonts/NotoSerifCJK-LICENSE.txt`），用 `fontTools.subset` 按 GB2312 字集（7544 字，列表见 `build/subset-chars.txt`）裁剪 Regular / Bold 两个子集 OTF（约 3.8 MB / 3.9 MB），base64 写入 `constants/inkFontData.ts`（10.7 MB，重新生成用 `build/gen-font-data.py`）。
+- 运行时 `utils/inkFonts.ts`：首次启动把 base64 以 `base64` 编码写到 `Paths.cache` 下的 `ink-serif-regular-v1.otf` / `ink-serif-bold-v1.otf`，再用 `expo-font.loadAsync({ InkSerif: 'file://...', InkSerifBold: 'file://...' })` 注册（原生 `FontLoaderModule` 以 `Typeface.createFromFile` 读取并 `ReactFontManager.setTypeface` 到 NORMAL 槽位）；之后启动直接复用缓存文件。`app/_layout.tsx` 在字体就绪前不渲染首屏并延后隐藏启动图，保证 `PagedZhihuReader` 的首次测量就是宋体行高，切字体后不会错位。字体加载失败时静默回退系统字体，不影响功能。代价：bundle 从 8.8 MB 增至 19.8 MB，APK 从 22.9 MB 增至 30.3 MB。
+- 两个实测坑：① `expo-font` 只注册 `Typeface.NORMAL`，所有 `fontFamily` 指向 `InkSerif` / `InkSerifBold` 的 `Text` 不能再带 `fontWeight: 'bold'`（否则 RN 去 BOLD 槽位找字失败，回退系统无衬线粗体）——粗体一律直接用 `INK_SERIF_BOLD` 字族；② `react-native-render-html` 会用 `systemFonts` 白名单过滤 CSS `fontFamily`（`LongFontFamilyPropertyValidator` → `isFontSupported`），`PagedZhihuReader` 里的三个 `RenderHtml` 必须传 `systemFonts={[...defaultSystemFonts, INK_SERIF, INK_SERIF_BOLD]}`，否则 `tagsStyles` 里的宋体会被静默丢弃——这正是第一版「信息流已是宋体、正文却还是无衬线」的原因。
+
+**读完回答后的翻页逻辑（`components/InlineDetailOverlay.tsx`）**
+
+- 原来 `PagedZhihuReader` 读完最后一页再点右侧 → `onExitNext` → 直接关闭浮层并让首页翻到下一条（用户体感是「跳到了下一个问题」）。
+- 现在 `InlineDetailOverlay` 把 `onExitNext` 接管为：先找当前回答 ID 在同一问题 `answerIds` 里的下一个 → 有就 `setActiveId` 切过去（与左滑切换回答同一套逻辑，标题仍是该问题标题）；本批 ID 用尽但 `hasNextPage` 时为 `pendingNextRef` 挂起并 `fetchNextPage()`，新一页到达后自动切到下一个回答；确认已是该问题最后一个回答才调用父级的 `onExitNext()`（关闭浮层 + 首页翻页）。横滑手势 `handleSwitchAnswer(1)` 复用同一套 `goNextAnswer()`。
+
+**验证（YOTA Y3 真机，2026-12-18）**
+
+- 首页信息流：标题 / 正文 / 眉首 / 按钮 / 页码均为思源宋体，题饰 `—◇·`、顶栏与底栏直墨线指示正常，加载与翻页正常。
+- 点「展开全文」进入阅读器：正文、作者名、「关注」按钮、点赞数 / 评论数均为宋体；分页测量与页码正确；连续点右侧读完 5/5 页后进入同一问题下一条回答（作者「东吉斯蒙德」1/2 页），继续可依次读「地堡P」「顏齊陸」「Blanca Italia」「赤石神殿」「为了伟大的利益」「失落的墨鱼」「张盼娣」「希波克拉底」「回归方程」等同问题回答，读完才回首页翻下一张卡片。
+
 ---
 
 ## 4. 构建方式（无 Android SDK 环境）
@@ -181,6 +216,8 @@ Release `v0.6.1-eink` 提供两个版本，按喜好任选其一，**同签名�
 两个 APK 仅包含程序代码，**不含任何个人登录信息 / Cookie**；登录状态只保存在设备本机应用数据中。
 
 > 2026-12-18 更新（最终版「波浪幕布」，已发布到 Release `v0.6.1-eink`）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-wave-arm64-v8a.apk`（只读版 + 墨书版式 + 「无动画」默认 + 波浪幕布 / 墨闪刷新两种可选软件翻页动效，22.88 MB，SHA-256 `8513e86cc6e62703cd3c3b80c993b8b629ba4df6d91bc16f80400f7206700bde`）；同签名可覆盖安装保留登录状态。对照用的「分条刷新」版本（`…-wavecurtain-…`）与更早的 `…-inkui-ripple-…` 均已被本版取代。
+
+> 2026-12-18 更新（「素笺」版式 + 内嵌思源宋体 + 读完回答进下一个回答）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk`（30,331,140 字节，SHA-256 `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c`，bundle 从 8.8 MB 增至 19.8 MB；同签名可覆盖安装并保留登录状态；当前为本地构建，尚未上传 Release）。
 
 安装提示：
 

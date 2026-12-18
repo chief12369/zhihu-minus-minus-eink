@@ -18,6 +18,7 @@ import { Text, ThemedIcon, useThemeColor, View } from '@/components/Themed';
 import { useColorScheme } from '@/components/useColorScheme';
 import { VoterListModal } from '@/components/VoterListModal';
 import Colors from '@/constants/Colors';
+import { INK_SERIF, INK_SERIF_BOLD } from '@/constants/inkTheme';
 import { RICH_CONTENT_STALE_TIME, ZhihuContent } from '@/features/rich-content';
 import { useCollectionAction } from '@/hooks/useCollectionAction';
 import { useOptimisticToggle } from '@/hooks/useOptimisticToggle';
@@ -210,16 +211,20 @@ export const AnswerDetailView = ({
         />
         <View className="ml-3 flex-1 bg-transparent">
           <Text
-            className="text-[16px] font-bold"
-            style={{ fontFamily: 'serif', color: '#000000' }}
+            className="text-[16px]"
+            style={{
+              fontFamily: INK_SERIF_BOLD,
+              color: '#000000',
+              letterSpacing: 0.5,
+            }}
             numberOfLines={1}
           >
             {answer?.author?.name}
           </Text>
           <Text
             type="secondary"
-            className="text-[13px] mt-0.5"
-            style={{ color: '#666666' }}
+            className="text-[12.5px] mt-1"
+            style={{ color: '#6B6B6B', letterSpacing: 0.4 }}
             numberOfLines={1}
           >
             {answer?.author?.headline}
@@ -227,23 +232,25 @@ export const AnswerDetailView = ({
         </View>
       </BouncyButton>
       <BouncyButton
-        className="px-[15px] py-1.5"
+        className="px-[16px] py-1.5"
         style={[
-          { borderWidth: 1.5, borderColor: '#000000', borderRadius: 0 },
-          !answer?.author?.is_following
-            ? { backgroundColor: '#000000' }
-            : { backgroundColor: 'transparent' },
+          {
+            borderWidth: 1,
+            borderColor: answer?.author?.is_following ? '#C4C4C4' : '#000000',
+            borderRadius: 0,
+            backgroundColor: 'transparent',
+          },
         ]}
         onPress={() => followMutation.mutate()}
         disabled={followMutation.isPending}
       >
         <Text
-          className="text-sm font-bold"
+          className="text-sm"
           style={[
-            { letterSpacing: 1 },
+            { letterSpacing: 2, fontFamily: INK_SERIF },
             answer?.author?.is_following
-              ? { color: '#555555' }
-              : { color: '#FFFFFF' },
+              ? { color: '#7A7A7A' }
+              : { color: '#000000' },
           ]}
         >
           {answer?.author?.is_following ? '已关注' : '关注'}
@@ -255,17 +262,21 @@ export const AnswerDetailView = ({
   const metaRow = (
     <View
       style={{
-        marginTop: 20,
-        paddingTop: 12,
+        marginTop: 24,
+        paddingTop: 14,
         paddingBottom: 8,
+        borderTopWidth: 1,
+        borderTopColor: '#CFCFCF',
       }}
       className="bg-transparent"
     >
       <Text
         style={{
+          fontFamily: INK_SERIF,
           fontSize: 12,
-          color: '#666666',
-          letterSpacing: 0.3,
+          color: '#7A7A7A',
+          letterSpacing: 0.6,
+          lineHeight: 20,
         }}
       >
         {[
@@ -309,7 +320,7 @@ export const AnswerDetailView = ({
               你似乎来到了没有知识存在的荒原
             </Text>
             <Text type="secondary" className="text-xs text-center mb-6">
-              该回答可能已被删除、失效或暂不可见 喵~
+              该回答可能已被删除、失效或暂不可见
             </Text>
             <BouncyButton
               onPress={() => router.back()}
@@ -350,14 +361,14 @@ export const AnswerDetailView = ({
           bottom: 0,
           zIndex: 1000,
           backgroundColor: '#FFFFFF',
-          borderTopWidth: 1.5,
+          borderTopWidth: 1,
           borderTopColor: '#000000',
           paddingBottom: insets.bottom,
         }}
       >
         <View
           className="flex-row items-center px-5 bg-transparent"
-          style={{ height: 58 }}
+          style={{ height: 56 }}
         >
           <View className="flex-row items-center bg-transparent">
             <LikeButton
@@ -390,7 +401,8 @@ export const AnswerDetailView = ({
               {(answer?.comment_count ?? 0) > 0 && (
                 <Text
                   type="secondary"
-                  className="ml-1 text-[13px] font-medium"
+                  className="ml-1 text-[13px]"
+                  style={{ fontFamily: INK_SERIF }}
                 >
                   {answer?.comment_count}
                 </Text>
