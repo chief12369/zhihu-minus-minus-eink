@@ -35,7 +35,7 @@
 | 屏幕右侧 | 26% | 下一条 |
 
 - 底部「展开全文 ▾」按钮拥有独立的可点区域（优先级高于中间区），点击进入该回答全文。
-- 翻页**默认无动画**（点按直接硬切，最省电、无残影）。可在「外观与定制 → 墨水屏翻页 → 翻页动效」切换为两种软件复刻水波纹的对照方案：**波浪幕布**（整张纸白幕布带平滑波浪边与墨线，自右向左扫入盖住旧页 → 铺满瞬间换页 → 继续扫出露出新页，约 0.9 秒；上一页方向镜像）或**分条刷新**（10 条横向纸带按正弦错开滑入 / 滑出，阶梯状波浪边界，约 0.9 秒）；另有「墨闪刷新」（整屏黑白一闪，切页发生在全黑瞬间，顺带清理残影）。仍不做手指跟随/拖拽进度，点一下就是完整翻一页。
+- 翻页**默认无动画**（点按直接硬切，最省电、无残影）。可在「外观与定制 → 墨水屏翻页 → 翻页动效」切换为「波浪幕布」（纯软件复刻水波纹：整张纸白幕布带平滑波浪边与墨线，自右向左扫入盖住旧页 → 铺满瞬间换页 → 继续扫出露出新页，约 0.9 秒；上一页方向相反）或「墨闪刷新」（整屏黑白一闪，切页发生在全黑瞬间，顺带清理残影）。仍不做手指跟随/拖拽进度，点一下就是完整翻一页。
 
 ### 正文阅读（回答 / 文章 / 日报）
 
@@ -129,19 +129,19 @@
   - Kindle KOReader 的 `page-turn-animation.koplugin`、`reeden-kobo`、`pico-page` 等都是**纯软件实现**（控制刷新区域 / 分条提交），LiquidSwipe 是 Android 原生库（`canvas.clipPath` 做波浪揭示）——说明软件层面完全能做，只是要换成适合 10fps 墨水屏的做法。
   - 也看过 [SilentInt/YotaPaper](https://github.com/SilentInt/YotaPaper/tree/main)（调用 Yota EPD 硬件 SDK）与 [Chrisvin/LiquidSwipe](https://github.com/Chrisvin/LiquidSwipe)（`MaskedView`/`clipPath` 遮罩思路）。本项目**没有引入任何新依赖**。
   - 实测发现本环境 RN 0.83（新架构 Fabric）+ Android 7.1.1 下 `@react-native-masked-view/masked-view` 工作不可靠（大尺寸 / 绝对定位嵌套下会整页空白或完全不起裁剪作用），因此**放弃 native mask**，改为不裁剪任何页面内容的「纸面幕布」方案：全部是普通 View + `react-native-svg` 静态路径 + 单层 `transform: translateX`。
-- 实现：`hooks/useInkPageTurn.ts`（重写）+ `components/InkRevealCurtain.tsx`（新增）+ `components/InkPager.tsx` / `components/PagedZhihuReader.tsx` 接入，四个模式（`constants/inkTheme.ts` 的 `INK_TURN_MODES`，设置入口「我的 → 外观与定制 → 墨水屏翻页 → 翻页动效」）：
-  - **波浪幕布（对照方案 A，`wave`）**：一整张纸白幕布带着平滑正弦波浪边（1.35 个周期），前沿压一条 1.6dp 墨线。`progress 0 → 1` 纸面自右向左扫入盖住旧页（上一页则自左向右）→ 铺满整屏的那一刻调用 `apply()` 换页（切换完全被纸面遮住）→ 再 `1 → 0` 纸面沿**同方向**继续扫出，波浪边自另一侧再次扫过、露出新页。`InkRevealCurtain` 在 `phase='out'` 时把波浪几何左右对调，两段方向一致、衔接处都是整屏纸白。
-  - **分条刷新（对照方案 B，`strips`）**：把屏幕横向切成 10 条纸带，每条按正弦错开 `0~0.44` 的进度延迟滑入 / 滑出，边界呈阶梯状波浪（KOReader 分条刷新的软件复刻）。
-  - 两种揭示动效均按 **步进** 推进：JS 定时器每 `INK_REVEAL_STEP_MS = 90ms` 调一次 `progress.setValue()`，扫入 5 步 + 扫出 5 步（合计约 0.9 秒，贴合 10fps 墨水屏，每步只更新一次 translate）；不跟手、不拖拽。**默认「无动画」直接硬切**。
-  - **墨闪刷新**：整屏黑色幕布 70ms 压满 → 全黑瞬间切换页码 → 140ms 退黑（保留原实现）。
-  - 旧的「书页滑动（translateY）」与第一版「水波纹幕布（`InkRippleCurtain.tsx`）」代码均已删除；`inkTurnMode` 持久化版本升到 **v14**：默认 `none`，v14 迁移会把老存档里非 `flash` 的旧值（`slide` / `ripple` / 调试期的 `wave` / `strips`）统一重置为 `none`。
+- 实现：`hooks/useInkPageTurn.ts`（重写）+ `components/InkRevealCurtain.tsx`（新增）+ `components/InkPager.tsx` / `components/PagedZhihuReader.tsx` 接入，三个模式（`constants/inkTheme.ts` 的 `INK_TURN_MODES`，设置入口「我的 → 外观与定制 → 墨水屏翻页 → 翻页动效」）：
+  - **波浪幕布（`wave`）**：一整张纸白幕布带着平滑正弦波浪边（1.35 个周期），前沿压一条 1.6dp 墨线。`progress 0 → 1` 纸面自右向左扫入盖住旧页（上一页则自左向右）→ 铺满整屏的那一刻调用 `apply()` 换页（切换完全被纸面遮住）→ 再 `1 → 0` 纸面沿**同方向**继续扫出，波浪边自另一侧再次扫过、露出新页。`InkRevealCurtain` 在 `phase='out'` 时把波浪几何左右对调，两段方向一致、衔接处都是整屏纸白。
+  - 波浪幕布按 **步进** 推进：JS 定时器每 `INK_REVEAL_STEP_MS = 90ms` 调一次 `progress.setValue()`，扫入 5 步 + 扫出 5 步（合计约 0.9 秒，贴合 10fps 墨水屏，每步只更新一次 translate）；不跟手、不拖拽。
+  - **无动画（`none`，默认）**：直接硬切最小化整屏刷新。
+  - **墨闪刷新（`flash`）**：整屏黑色幕布 70ms 压满 → 全黑瞬间切换页码 → 140ms 退黑（保留原实现）。
+  - 曾经在同一版里做过第二个对照方案「分条刷新（`strips`）」（10 条横向纸带按正弦错开滑入 / 滑出），真机对比后按用户选择**保留「波浪幕布」、删除分条刷新**。旧的「书页滑动（translateY）」与第一版「水波纹幕布（`InkRippleCurtain.tsx`）」代码也均已删除。
+  - `inkTurnMode` 持久化版本升到 **v15**：默认 `none`；v14 迁移把老存档里非 `flash` 的旧值（`slide` / `ripple` / 调试期的 `wave` / `strips`）统一重置为 `none`；v15 迁移把残留的 `strips` 切到 `wave`。
   - **震动反馈默认关闭**：`enableHapticFeedback` 默认值改为 `false`，v13 迁移会把老存档里的开关一并关掉（仍可在「外观与定制 → 交互与反馈 → 震动反馈」手动打开）。
 - 注意：实现中发现本环境 RN 0.83 下 `Pressable` 的函数式 `style` 未生效（按钮会隐身），新按钮统一用静态 `style`。
-- 验证：临时演示页（验证后已删除，正式 bundle 中 `grep ink-demo` / `EXPO_PUBLIC_INK` 均为 0；调试用的步进覆盖变量也一并移除）在 YOTA Y3 上把步进临时放慢到 600ms 逐帧截屏确认：
+- 验证：临时演示页（验证后已删除，正式 bundle 中 `ink-demo` / `EXPO_PUBLIC_INK` / `InkRevealMask` 均为 0；调试用的步进覆盖变量也一并移除）在 YOTA Y3 上把步进临时放慢到 600ms 逐帧截屏确认：
   - 波浪幕布：下一页三帧（波浪自右扫入盖住旧页 → 整屏纸白 → 纸面继续退出、第 2 页自右露出）与上一页镜像三帧（自左扫入 / 整屏白 / 自左露出）均正确；
-  - 分条刷新：扫入帧（各纸带错位滑入覆盖旧页）与扫出帧（第 2 页按条错位露出）正确；
-  - `PagedZhihuReader` 正文阅读器（31 页）波浪与分条两种模式翻页、页脚页码同步正确；
-  - 正式包（90ms 步进）覆盖安装后首页真实数据正常，点按翻页抓帧可见波浪幕布扫过真实书页，1 秒后为第 2 / 6 页。
+  - `PagedZhihuReader` 正文阅读器（31 页）波浪幕布翻页、页脚页码同步正确；
+  - 正式包（90ms 步进）覆盖安装后首页真实数据正常，点按翻页 1 秒后为第 2 / 6 页；设置页只列出「无动画 / 波浪幕布 / 墨闪刷新」三项，选中「波浪幕布」后文案与说明正确。
 
 ---
 
@@ -180,7 +180,7 @@ Release `v0.6.1-eink` 提供两个版本，按喜好任选其一，**同签名�
 
 两个 APK 仅包含程序代码，**不含任何个人登录信息 / Cookie**；登录状态只保存在设备本机应用数据中。
 
-> 2026-12-18 更新（波浪幕布 / 分条刷新对照版，尚未上传 Release）：本地最新构建为 `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-wavecurtain-arm64-v8a.apk`（只读版 + 墨书版式 + 「无动画」默认 + 波浪幕布 / 分条刷新 / 墨闪刷新三种可选的软件翻页动效，22.88 MB，SHA-256 `cf76001aae4cf0f2c1340d0901bd6f0567152cefce8d4238fd080f272dfa7a7b`）；同签名可覆盖安装保留登录状态。此前的 `…-inkui-ripple-arm64-v8a.apk`（幕布式水波纹）已被本次方案取代。
+> 2026-12-18 更新（最终版「波浪幕布」，已发布到 Release `v0.6.1-eink`）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-wave-arm64-v8a.apk`（只读版 + 墨书版式 + 「无动画」默认 + 波浪幕布 / 墨闪刷新两种可选软件翻页动效，22.88 MB，SHA-256 `8513e86cc6e62703cd3c3b80c993b8b629ba4df6d91bc16f80400f7206700bde`）；同签名可覆盖安装保留登录状态。对照用的「分条刷新」版本（`…-wavecurtain-…`）与更早的 `…-inkui-ripple-…` 均已被本版取代。
 
 安装提示：
 
@@ -221,3 +221,5 @@ Release `v0.6.1-eink` 提供两个版本，按喜好任选其一，**同签名�
 | `16b4e31` | 墨书版式美化（报头/页脚/书页/阅读器）+ 书页滑动 / 墨闪刷新翻页动效与设置项 |
 | `a0c6771` | 文档：补充墨书版式与翻页动效说明 |
 | `16b777f` | 翻页动效改为水波纹（删除书页滑动）；震动反馈默认关闭（设置迁移 v13） |
+| `63d818c` | 文档：水波纹幕布说明与哈希 |
+| `ae899a3` | 波浪幕布 / 分条刷新对照（软件复刻水波纹、去掉 native mask）；默认无动画（v14） |

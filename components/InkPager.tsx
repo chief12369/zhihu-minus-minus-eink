@@ -80,7 +80,7 @@ function InkPagerInner<T>(
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [index, setIndex] = useState(0);
 
-  // 墨水屏翻页过渡（波浪揭示 / 分条刷新 / 墨闪刷新 / 无动画，可在设置里切换）
+  // 墨水屏翻页过渡（波浪幕布 / 墨闪刷新 / 无动画，可在设置里切换）
   const {
     mode: turnMode,
     turn,
@@ -280,7 +280,7 @@ function InkPagerInner<T>(
           );
         })}
 
-        {/* 波浪揭示 / 分条刷新：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
+        {/* 波浪幕布：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
         {turn != null ? (
           <InkRevealCurtain
             mode={turnMode}

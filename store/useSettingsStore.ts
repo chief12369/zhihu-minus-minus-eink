@@ -134,7 +134,7 @@ export interface AppSettings {
   /** 推荐请求的 ad_interval 值 */
   recommendRequestAdInterval: number;
 
-  /** 墨水屏整屏翻页动效：波浪揭示 / 分条刷新 / 墨闪刷新 / 无动画（默认） */
+  /** 墨水屏整屏翻页动效：波浪幕布 / 墨闪刷新 / 无动画（默认） */
   inkTurnMode: InkTurnMode;
 
   // —— 本地内容过滤（见 utils/feedFilter.ts）——
@@ -280,7 +280,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 14,
+      version: 15,
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
           normalizePersistedSettingsState(rawPersistedState);
@@ -383,6 +383,16 @@ export const useSettingsStore = create<SettingsState>()(
           // 老存档里不是「墨闪刷新」的值（ripple / slide / 非法值）一律重置为「无动画」
           if (persistedState.inkTurnMode !== 'flash') {
             persistedState.inkTurnMode = 'none';
+          }
+        }
+
+        if (version < 15) {
+          // 对照用的「分条刷新」已移除，保留「波浪幕布」：存档里若是 strips 则切到 wave
+          if (persistedState.inkTurnMode === 'strips') {
+            persistedState.inkTurnMode = 'wave';
+          }
+          if (persistedState.inkTurnMode === 'ripple') {
+            persistedState.inkTurnMode = 'wave';
           }
         }
 

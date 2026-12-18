@@ -18,16 +18,15 @@ export const INK_SERIF = 'serif';
 
 /**
  * 整屏翻页动效：
- * - wave   ：波浪幕布（平滑波浪边界，LiquidSwipe 风格：纸面波浪扫过盖住旧页 → 换页 → 纸面继续扫出露出新页）
- * - strips ：分条刷新（KOReader / 掌阅固件的「分条」思路：10 条纸带按正弦错开滑入滑出）
- * - flash  ：墨闪刷新（整屏闪黑，切页藏在全黑瞬间）
- * - none   ：无动画（默认，硬切）
+ * - wave  ：波浪幕布（平滑波浪边界：纸白幕布自右向左扫过盖住旧页 → 铺满瞬间换页 → 同方向扫出露出新页）
+ * - flash ：墨闪刷新（整屏闪黑，切页藏在全黑瞬间）
+ * - none  ：无动画（默认，硬切）
  */
-export type InkTurnMode = 'wave' | 'strips' | 'flash' | 'none';
+export type InkTurnMode = 'wave' | 'flash' | 'none';
 
-/** 波浪 / 分条这类「新页揭示」动效的模式判断 */
-export function isInkRevealMode(mode: InkTurnMode): mode is 'wave' | 'strips' {
-  return mode === 'wave' || mode === 'strips';
+/** 波浪幕布这类「新页揭示」动效的模式判断 */
+export function isInkRevealMode(mode: InkTurnMode): mode is 'wave' {
+  return mode === 'wave';
 }
 
 export const INK_TURN_MODES: ReadonlyArray<{
@@ -43,12 +42,7 @@ export const INK_TURN_MODES: ReadonlyArray<{
   {
     value: 'wave',
     label: '波浪幕布',
-    hint: '对照方案 A：一整张纸白幕布带着平滑的波浪边（压一条墨线）自右向左扫过，铺满瞬间换页、再沿同方向扫出露出新页，约 0.9 秒',
-  },
-  {
-    value: 'strips',
-    label: '分条刷新',
-    hint: '对照方案 B：把屏幕切成 10 条横向纸带，各条按正弦错开时间滑入 / 滑出，边界呈阶梯状波浪，约 0.9 秒',
+    hint: '纸白幕布带着平滑的波浪边（压一条墨线）自右向左扫过盖住旧页，铺满瞬间换页、再沿同方向扫出露出新页，约 0.9 秒；上一页方向相反',
   },
   {
     value: 'flash',
@@ -58,10 +52,5 @@ export const INK_TURN_MODES: ReadonlyArray<{
 ];
 
 export function isValidInkTurnMode(value: unknown): value is InkTurnMode {
-  return (
-    value === 'wave' ||
-    value === 'strips' ||
-    value === 'flash' ||
-    value === 'none'
-  );
+  return value === 'wave' || value === 'flash' || value === 'none';
 }

@@ -866,7 +866,7 @@ export function PagedZhihuReader({
           </>
         ) : null}
 
-        {/* 波浪揭示 / 分条刷新：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
+        {/* 波浪幕布：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
         {turn != null && pageH > 0 ? (
           <InkRevealCurtain
             mode={turnMode}

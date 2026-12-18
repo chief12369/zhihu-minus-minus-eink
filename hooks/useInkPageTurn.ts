@@ -7,7 +7,7 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 export const INK_FLASH_IN_MS = 70;
 export const INK_FLASH_OUT_MS = 140;
 /**
- * 波浪揭示 / 分条刷新：步进式推进（每步让纸面幕布跳变一次，只更新一次 translate）。
+ * 波浪幕布：步进式推进（每步让纸面幕布跳变一次，只更新一次 translate）。
  * 10fps 的墨水屏本来就约每 100ms 才刷新一帧，步进比 60fps 连续动画更贴合屏幕，
  * 也避免旧机型被连续整屏重绘拖垮。纸面扫入盖满、扫出退净各占 INK_REVEAL_STEPS 步。
  */
@@ -27,7 +27,7 @@ export interface InkTurnState {
 
 /**
  * 墨水屏整屏翻页过渡：
- * - wave / strips：纸白色幕布扫过整屏（见 InkRevealCurtain）。
+ * - wave ：纸白色幕布扫过整屏（见 InkRevealCurtain）。
  *   progress 0 → 1 纸面扫入盖满旧页，此刻把 index 切到新页（切换藏在纸面下）；
  *   再 1 → 0 纸面沿同方向扫出，新页被逐步露出来。旧页 / 新页本身都是普通页面，
  *   不需要复制内容、不裁剪页面、也不跟手。
@@ -115,7 +115,7 @@ export function useInkPageTurn(width: number) {
         return;
       }
 
-      // 波浪揭示 / 分条刷新：纸面扫入 → 铺满瞬间换页 → 纸面扫出
+      // 波浪幕布：纸面扫入 → 铺满瞬间换页 → 纸面扫出
       const token = tokenRef.current + 1;
       tokenRef.current = token;
       clearTimer();

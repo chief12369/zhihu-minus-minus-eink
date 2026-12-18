@@ -11,8 +11,7 @@ import { INK, PAPER, type InkTurnMode } from '@/constants/inkTheme';
  *   1) phase='in' ：纸面从起始侧扫入，波浪边界一路盖住旧页，progress 0 → 1；
  *                  到 1 时整屏都是纸白，底层在此刻换页（换页动作被纸面完全遮住）。
  *   2) phase='out'：纸面沿同一方向继续扫出，progress 1 → 0，新页被逐步露出来。
- * - wave  ：平滑正弦波浪边界（LiquidSwipe 风格），边界上压一条墨线让波浪更清楚
- * - strips：横向 10 条纸带，各条按正弦错开滑入 / 滑出，边界呈阶梯状（分条刷新思路）
+ * 边界是平滑正弦波浪，上面压一条墨线让波浪更清楚。
  */
 
 export interface InkRevealCurtainProps {
@@ -38,12 +37,6 @@ const WAVE_PHASE = 0.55;
 const WAVE_CYCLES = 1.35;
 const WAVE_SAMPLES = 40;
 const WAVE_PAD = 28;
-
-const STRIP_ROWS = 10;
-const STRIP_CYCLES = 1.25;
-const STRIP_PHASE = 0.35;
-/** 各纸带之间最大的进度延迟（progress 单位，0~1） */
-const STRIP_MAX_DELAY = 0.44;
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -108,54 +101,6 @@ function WaveShape({ sweep, progress, width: W, height: H }: ShapeProps) {
   );
 }
 
-function StripsShape({ sweep, progress, width: W, height: H }: ShapeProps) {
-  const rows = useMemo(() => {
-    const rowH = H / STRIP_ROWS;
-    const span = 0.99 - STRIP_MAX_DELAY;
-    // sweep=1：纸带藏在右侧屏外，向左滑入；sweep=-1：藏在左侧，向右滑入
-    const hiddenX = sweep === 1 ? W : -W;
-    const out: Array<{
-      i: number;
-      top: number;
-      height: number;
-      tx: Animated.AnimatedInterpolation<number>;
-    }> = [];
-    for (let i = 0; i < STRIP_ROWS; i += 1) {
-      const wave =
-        0.5 +
-        0.5 *
-          Math.sin(STRIP_PHASE + (i / STRIP_ROWS) * Math.PI * 2 * STRIP_CYCLES);
-      const delay = 0.002 + STRIP_MAX_DELAY * wave;
-      const tx = progress.interpolate({
-        inputRange: [0, delay, delay + span, 1],
-        outputRange: [hiddenX, hiddenX, 0, 0],
-        extrapolate: 'clamp',
-      });
-      out.push({ i, top: i * rowH, height: rowH + 1, tx });
-    }
-    return out;
-  }, [sweep, H, W, progress]);
-
-  return (
-    <>
-      {rows.map((r) => (
-        <Animated.View
-          key={r.i}
-          style={[
-            styles.stripRow,
-            {
-              top: r.top,
-              width: W,
-              height: r.height,
-              transform: [{ translateX: r.tx }],
-            },
-          ]}
-        />
-      ))}
-    </>
-  );
-}
-
 export function InkRevealCurtain({
   mode,
   dir,
@@ -164,7 +109,7 @@ export function InkRevealCurtain({
   width,
   height,
 }: InkRevealCurtainProps) {
-  if (mode !== 'wave' && mode !== 'strips') return null;
+  if (mode !== 'wave') return null;
   if (width <= 0 || height <= 0) return null;
   // 扫入时沿翻页方向扫；扫出时换到另一侧几何上（纸面从同侧继续扫出，边界方向不变）
   const sweep: 1 | -1 = phase === 'in' ? dir : ((-dir) as 1 | -1);
@@ -173,21 +118,12 @@ export function InkRevealCurtain({
       pointerEvents="none"
       style={[styles.curtain, { width, height }]}
     >
-      {mode === 'strips' ? (
-        <StripsShape
-          sweep={sweep}
-          progress={progress}
-          width={width}
-          height={height}
-        />
-      ) : (
-        <WaveShape
-          sweep={sweep}
-          progress={progress}
-          width={width}
-          height={height}
-        />
-      )}
+      <WaveShape
+        sweep={sweep}
+        progress={progress}
+        width={width}
+        height={height}
+      />
     </View>
   );
 }
@@ -204,10 +140,5 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
-  },
-  stripRow: {
-    position: 'absolute',
-    left: 0,
-    backgroundColor: PAPER,
   },
 });
