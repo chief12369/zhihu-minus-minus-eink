@@ -3,8 +3,8 @@ b站 https://www.bilibili.com/video/BV1dnUtzGEm4/?spm_id_from=333.1387.upload.vi
 > [!TIP]
 > **🧊 墨水屏整屏翻页版（本 Fork）**
 > 本仓库基于上游 **v0.6.1** 源码定制，面向 Android 7.1.1 墨水屏设备（实测 YOTA Y3）：
-> 一屏一页、纯白纯黑、点按硬切翻页；正文字符级预分页；修复「展开全文 / 评论区点不开」。
-> 详细改动见 **[EINK_EDITION.md](./EINK_EDITION.md)**，已构建的 APK 见 [Releases](https://github.com/chief12369/zhihu-minus-minus-eink/releases)（提供「评论框透明版」与「评论只读无输入框版」两个包）。
+> 一屏一页、点按翻页；正文字符级预分页；「素笺」版式 + 全站内嵌思源宋体（离线可用）；读完回答再点右侧会进入同一问题的下一个回答；修复「展开全文 / 评论区点不开」。
+> 详细改动见 **[EINK_EDITION.md](./EINK_EDITION.md)**，已构建的 APK 见 [Releases](https://github.com/chief12369/zhihu-minus-minus-eink/releases)（最新为「素笺」只读版 `…-sujian-arm64-v8a.apk`，约 28.9 MiB；另保留评论框透明版、评论只读版等旧构建）。
 > 本分支仅支持 arm64-v8a。
 
 > [!WARNING]

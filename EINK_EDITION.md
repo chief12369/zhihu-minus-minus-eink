@@ -206,18 +206,19 @@ java -jar uber-apk-signer-1.3.0.jar -a work.apk -o out --allowResign
 
 ### 已发布的安装包
 
-Release `v0.6.1-eink` 提供两个版本，按喜好任选其一，**同签名可直接互相覆盖安装并保留登录状态**：
+Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名可直接互相覆盖安装并保留登录状态**：
 
 | 版本 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
+| **「素笺」只读版（最新）**：内嵌思源宋体 + 素笺版式 + 读完回答进下一个回答 | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk` | 28.9 MiB | `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c` |
 | 评论框透明版（删占位文案，仍可写评论） | `zhihu-minus-minus-v0.6.1-paged-inkbook-transparent-arm64-v8a.apk` | 21.8 MiB | `e81004de16433713a8087bea6175a177d8a340beeb76739870519b673e6fdc39` |
 | 评论只读版（隐藏底部输入栏与「回复」按钮） | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-arm64-v8a.apk` | 21.8 MiB | `e6b1030b0cf3f28780cfbf29721aeece2984d62197bf4f9e2ae9f61bfd926767` |
 
-两个 APK 仅包含程序代码，**不含任何个人登录信息 / Cookie**；登录状态只保存在设备本机应用数据中。
+各 APK 仅包含程序代码，**不含任何个人登录信息 / Cookie**；登录状态只保存在设备本机应用数据中。
 
 > 2026-12-18 更新（最终版「波浪幕布」，已发布到 Release `v0.6.1-eink`）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-inkui-wave-arm64-v8a.apk`（只读版 + 墨书版式 + 「无动画」默认 + 波浪幕布 / 墨闪刷新两种可选软件翻页动效，22.88 MB，SHA-256 `8513e86cc6e62703cd3c3b80c993b8b629ba4df6d91bc16f80400f7206700bde`）；同签名可覆盖安装保留登录状态。对照用的「分条刷新」版本（`…-wavecurtain-…`）与更早的 `…-inkui-ripple-…` 均已被本版取代。
 
-> 2026-12-18 更新（「素笺」版式 + 内嵌思源宋体 + 读完回答进下一个回答）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk`（30,331,140 字节，SHA-256 `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c`，bundle 从 8.8 MB 增至 19.8 MB；同签名可覆盖安装并保留登录状态；当前为本地构建，尚未上传 Release）。
+> 2026-12-18 更新（「素笺」版式 + 内嵌思源宋体 + 读完回答进下一个回答）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk`（30,331,140 字节，SHA-256 `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c`，bundle 从 8.8 MB 增至 19.8 MB；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk)）。
 
 安装提示：
 
