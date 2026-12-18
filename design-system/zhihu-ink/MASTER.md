@@ -37,7 +37,7 @@
 > 两个约束：① expo-font 只按 `Typeface.NORMAL` 注册，凡是字体指向这两个字族的 `Text` 不能再叠
 > `fontWeight: 'bold'`（粗体请直接换 `INK_SERIF_BOLD`）；② `react-native-render-html` 会按 `systemFonts`
 > 白名单过滤 CSS `fontFamily`，用到的 `RenderHtml` 必须把两个字族加进 `systemFonts`（见 `PagedZhihuReader` 的
-> `SYSTEM_FONTS`），否则正文会被静默丢回系统无衬线。字体子集重新生成见 `build/gen-font-data.py`。
+> `SYSTEM_FONTS`），否则正文会被静默丢回系统无衬线。字体子集重新生成见 `scripts/gen-font-data.py`。
 
 ### 字号与行高（360dp 宽）
 
