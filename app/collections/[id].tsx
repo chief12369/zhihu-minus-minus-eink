@@ -1,6 +1,6 @@
 import { PagedFlashList as FlashList } from '@/components/PagedFlashList';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { getCollection, getCollectionDetail } from '@/api/zhihu';
@@ -14,6 +14,7 @@ export default function CollectionDetailScreen() {
   const colorScheme = useColorScheme();
   const { id } = useLocalSearchParams();
   const navigation = useNavigation();
+  const router = useRouter();
   const primaryColor = useThemeColor({}, 'primary');
   const borderColor = Colors[colorScheme].border;
 
@@ -91,7 +92,24 @@ export default function CollectionDetailScreen() {
           let type: 'answer' | 'article' | 'pin' = 'answer';
           if (content.type === 'article') type = 'article';
           else if (content.type === 'pin') type = 'pin';
-          return <CreationCard item={content} type={type} />;
+          return (
+            <CreationCard
+              item={content}
+              type={type}
+              // 不传 excerpt/onPress 时 CreationCard 会在列表里内联展开正文，
+              // 无法分页。走详情路由复用推荐流同款的整屏分页阅读器。
+              onPress={() =>
+                router.push({
+                  pathname: `/${type}/[id]`,
+                  params: {
+                    id: content.id,
+                    title: content.title || content.question?.title,
+                    questionId: content.question?.id,
+                  },
+                })
+              }
+            />
+          );
         }}
         {...({ estimatedItemSize: 150 } as object)}
         onEndReached={() => {

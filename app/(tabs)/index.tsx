@@ -1,7 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
-import type { FlashListRef } from '@shopify/flash-list';
-import { PagedFlashList as FlashList } from '@/components/PagedFlashList';
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -127,9 +125,6 @@ const TOP_NAV_HEIGHT = 50;
 const BOTTOM_INDICATOR_WIDTH = 20;
 const BOTTOM_NAV_HEIGHT = 64;
 const AnimatedPagerView = Animated.createAnimatedComponent(PagerView);
-const AnimatedFlashList = Animated.createAnimatedComponent(
-  FlashList,
-) as typeof FlashList;
 
 function isTabType(value: string): value is TabType {
   return (TABS as readonly string[]).includes(value);
@@ -153,6 +148,8 @@ interface FeedListHandle extends TabListHandle {
 const MIN_RENDERABLE_ITEMS = 8;
 const MAX_AUTO_FETCH_ROUNDS = 3;
 const MIN_REFRESH_INDICATOR_MS = 500;
+// 整屏翻页模式下，当前页停留满该时长才记为一次曝光（对齐上游 minimumViewTime）
+const FEED_EXPOSURE_VIEW_DELAY_MS = 800;
 
 export default function HomeScreen() {
   const { width: windowWidth } = useWindowDimensions();
@@ -1002,31 +999,6 @@ const FeedList = React.forwardRef<
         recentExposureKeys !== null,
       context: exposureContext,
     };
-    const viewabilityConfig = useRef({
-      itemVisiblePercentThreshold: 50,
-      minimumViewTime: 800,
-    }).current;
-    const onViewableItemsChanged = useRef(
-      ({ viewableItems }: { viewableItems: Array<{ item: FeedListItem }> }) => {
-        const { enabled, context } = exposureTrackingRef.current;
-        if (!enabled || !context) return;
-
-        const identities = viewableItems
-          .map((viewable) => viewable.item)
-          .filter((item): item is FeedItem | HotItem => !isCollapsedGroup(item))
-          .map((item) => getFeedContentIdentity(item))
-          .filter(
-            (identity): identity is FeedContentIdentity => identity !== null,
-          );
-        if (identities.length > 0) {
-          void feedExposureRepository
-            .recordExposures(context, identities)
-            .catch((error) => {
-              console.warn('记录本地 Feed 曝光失败', error);
-            });
-        }
-      },
-    ).current;
     const recommendationRequestKey = useMemo(
       () =>
         tab === 'recommend'
@@ -1233,7 +1205,56 @@ const FeedList = React.forwardRef<
       [expandedCollapsedKeys, filterMode, filterRules],
     );
 
-    const flashListRef = useRef<FlashListRef<FeedListItem>>(null);
+    // 整屏翻页没有 FlashList 的 viewability 回调：由 InkPager 在页面真正
+    // 成为当前页后通知，这里停留满 FEED_EXPOSURE_VIEW_DELAY_MS 才记一次曝光。
+    const flattenedDataRef = useRef(flattenedData);
+    flattenedDataRef.current = flattenedData;
+    const currentPageIndexRef = useRef(0);
+    const pageExposureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+      null,
+    );
+
+    const handlePageChange = useCallback((index: number) => {
+      currentPageIndexRef.current = index;
+      if (pageExposureTimerRef.current) {
+        clearTimeout(pageExposureTimerRef.current);
+      }
+      pageExposureTimerRef.current = setTimeout(() => {
+        pageExposureTimerRef.current = null;
+        const { enabled, context } = exposureTrackingRef.current;
+        if (!enabled || !context) return;
+        const item = flattenedDataRef.current[index];
+        if (!item || isCollapsedGroup(item)) return;
+        const identity = getFeedContentIdentity(item);
+        if (!identity) return;
+        void feedExposureRepository
+          .recordExposures(context, [identity])
+          .catch((error) => {
+            console.warn('记录本地 Feed 曝光失败', error);
+          });
+      }, FEED_EXPOSURE_VIEW_DELAY_MS);
+    }, []);
+
+    useEffect(() => {
+      return () => {
+        if (pageExposureTimerRef.current) {
+          clearTimeout(pageExposureTimerRef.current);
+          pageExposureTimerRef.current = null;
+        }
+      };
+    }, []);
+
+    // 从别的 tab 切回来 / 曝光键首次读完时，当前页并不会触发翻页事件，
+    // 这里补排一次当前页的曝光计时。
+    const exposureTrackingEnabled =
+      isActive &&
+      localDedupEnabled &&
+      exposureContext !== null &&
+      recentExposureKeys !== null;
+    useEffect(() => {
+      if (!exposureTrackingEnabled) return;
+      handlePageChange(currentPageIndexRef.current);
+    }, [exposureTrackingEnabled, handlePageChange]);
 
     const scrollHandler = useCollapsibleChromeScroll({
       enabled: isActive && AUTO_HIDE_NAV_TABS.includes(tab),
@@ -1244,11 +1265,12 @@ const FeedList = React.forwardRef<
       onScrolledChange,
     });
 
-    // 过滤开启下，列表可能因大量过滤/折叠短到无法滚动，onEndReached 就此失效。
+    // 过滤/去重开启下，列表可能因大量过滤而短到无法滚动，onEndReached 就此失效。
     // 这里主动补页把可渲染行数补到 MIN_RENDERABLE_ITEMS，并以
     // MAX_AUTO_FETCH_ROUNDS 封顶，避免高过滤率下无节制连续请求。
     useEffect(() => {
-      if (!filterEnabled) return;
+      if (!isActive || isRefreshing || isRefetching) return;
+      if (!filterEnabled && !localDedupEnabled) return;
       if (!hasNextPage || isFetchingNextPage) return;
       if (flattenedData.length >= MIN_RENDERABLE_ITEMS) return;
       if (autoFetchRounds.current >= MAX_AUTO_FETCH_ROUNDS) {
@@ -1259,22 +1281,16 @@ const FeedList = React.forwardRef<
       autoFetchRounds.current += 1;
       void fetchNextPage();
     }, [
+      isActive,
+      isRefreshing,
+      isRefetching,
       filterEnabled,
+      localDedupEnabled,
       flattenedData.length,
       hasNextPage,
       isFetchingNextPage,
       fetchNextPage,
     ]);
-
-    useEffect(() => {
-      if (!isActive || !localDedupEnabled || recentExposureKeys === null)
-        return;
-
-      const frame = requestAnimationFrame(() => {
-        flashListRef.current?.recomputeViewableItems();
-      });
-      return () => cancelAnimationFrame(frame);
-    }, [isActive, localDedupEnabled, recentExposureKeys]);
 
     React.useImperativeHandle(ref, () => ({
       scrollToOffset: (args) => {
@@ -1406,6 +1422,7 @@ const FeedList = React.forwardRef<
         getKey={getPageKey}
         onRefresh={handleRefresh}
         isRefreshing={isRefreshing}
+        onPageChange={handlePageChange}
         onEndReached={() => {
           if (hasNextPage && !isFetchingNextPage) fetchNextPage();
         }}

@@ -56,6 +56,8 @@ export interface InkPagerProps<T> {
   tapZoneBottomInset?: number;
   /** 点按屏幕中间区域（打开当前页内容）；不传则中间不响应 */
   onCenterPress?: (index: number) => void;
+  /** 当前页真正成为可见页时回调（用于本地 Feed 曝光记录） */
+  onPageChange?: (index: number) => void;
 }
 
 type InkPagerComponent = <T>(
@@ -75,6 +77,7 @@ function InkPagerInner<T>(
     onEndReached,
     tapZoneBottomInset = 0,
     onCenterPress,
+    onPageChange,
   } = props;
 
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -99,6 +102,8 @@ function InkPagerInner<T>(
   onRefreshRef.current = onRefresh;
   const onEndReachedRef = useRef(onEndReached);
   onEndReachedRef.current = onEndReached;
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
 
   // 已经完成首帧布局（预渲染就绪）的页面 key
   const readyKeysRef = useRef<Set<string>>(new Set());
@@ -196,6 +201,16 @@ function InkPagerInner<T>(
     setIndex(0);
     readyKeysRef.current.clear();
   }, [firstKey, clearPending, cancelTurn]);
+
+  // 当前页（完成布局后）变化时通知外部；key 变化也能覆盖刷新后同索引换了内容的情况。
+  const currentPage = pages[index];
+  const currentPageKey =
+    currentPage !== undefined ? getKey(currentPage, index) : null;
+  useEffect(() => {
+    if (size.h <= 0 || currentPageKey === null) return;
+    onPageChangeRef.current?.(index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPageKey, size.h]);
 
   // 数据变短时把页码夹回范围内
   useEffect(() => {
