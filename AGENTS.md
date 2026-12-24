@@ -1,107 +1,236 @@
-# AGENTS.md
+# AGENTS.md — 给 AI 协作者的项目说明
 
-本文件是仓库级自动化开发指南，适用于整个项目。面向用户的功能与安装说明以 `README.md` 为准；富文本专项约定以 `features/rich-content/README.md` 及其 `docs/` 为准。
+> 面向 AI 编码助手 / 自动化代理。用户向说明看 [`README.md`](./README.md)，逐项改动记录看 [`EINK_EDITION.md`](./EINK_EDITION.md)。
+> **动手前先读完本文件**：这是一个在旧 Android 墨水屏设备上跑起来的定制分支，很多看似"多余"的写法（原生注入、不升级依赖、手工打包）都是踩坑后的结论。
 
-## 项目概况
+---
 
-Zhihu-- 是 Expo 55 / React Native 0.83 / React 19 客户端，使用严格模式 TypeScript。主要技术链路如下：
+## 0. 三分钟速览
 
-- 路由与原生入口：Expo Router，页面位于 `app/`；
-- 服务端状态：TanStack Query v5；全局与持久状态：Zustand；
-- 网络：`api/client.ts` 中的 Axios 客户端及 X-ZSE-96 签名；
-- 本地数据：Expo SQLite，迁移集中在 `storage/localDatabase.ts`；
-- 样式与列表：NativeWind、主题色系统、FlashList；
-- 富文本：`features/rich-content/` 的统一公共入口；
-- 监控：Sentry；构建配置位于 `app.json`、`eas.json` 和 `.github/workflows/`。
+- **项目**：`zhihu-minus-minus-eink`，上游 [huamurui/zhihu-minus-minus](https://github.com/huamurui/zhihu-minus-minus) **v0.6.1** 的墨水屏定制分支。
+- **目标设备**：YOTA Y3（Android 7.1.1 / API 25，720×1280 EPD 墨水屏，约 10fps，arm64-v8a）。主屏 LCD 也能显示，但排版按 EPD 调。
+- **技术栈**：Expo 55 / React Native 0.83 / React 19 / Hermes / TypeScript strict；TanStack Query v5、Zustand（持久化带 `version` 迁移）、Expo Router、NativeWind、Expo SQLite。
+- **核心体验**：一屏一页（`InkPager` / `PagedZhihuReader`）、素笺版式 + 内嵌思源宋体、点按 / 滑动 / 音量键翻页、内嵌回答详情、Yota EPD 硬件幕布翻页动画。
+- **出包方式**：没有 Android SDK 也能出包——`expo export:embed --bytecode` 生成 Hermes bundle → 替换进 v0.6.1 官方 arm64-v8a 预览包 → apktool 注入原生 smali → uber-apk-signer 重签。详见 §5。
+- **红线**：不提交 keystore / 底包 APK / `node_modules` / `build`；不把任何账号、Cookie、Token、密码写进仓库、日志或文档；不开启 `android:debuggable`；不合并上游新版依赖。
 
-## 目录边界
+---
 
-- `app/`：路由页面与页面级编排。可复用逻辑不要继续堆进大型页面。
-- `api/`：HTTP 客户端、知乎接口与签名。接口函数应声明返回类型。
-- `components/`：跨页面组件。业务专属渲染优先放进对应 feature。
-- `features/rich-content/`：富文本运行时、fixtures、分析工具、测试和设计记录。业务代码只能从 `@/features/rich-content` 导入其能力。
-- `hooks/`：共享状态和交互逻辑；TanStack Query key 与缓存形状必须保持一致。
-- `storage/`：SQLite 与本地仓储。schema 变化必须新增有序 migration，不能原地改写已发布 migration。
-- `store/`：Zustand store 及持久化迁移。
-- `types/zhihu.ts`：共享知乎领域类型；优先扩展这里，避免页面重复声明相同结构。
-- `utils/`：无页面依赖的工具函数。
-- `android/`、`ios/`、`.expo/`：生成物，不提交；只有确需验证原生配置时才重新生成。
+## 1. 为什么停在 v0.6.1
 
-## 安全与隐私
+上游新版本升级到 Expo SDK 58 / RN 0.88 后要求更高 Android 版本，**Android 7.1.1 无法运行**。所以本分支：
 
-Cookie、`z_c0`、`d_c0`、`_xsrf`、X-ZSE 请求头和完整 Axios config 都视为敏感信息：
+- 不合并上游 `v0.6.1` 之后的依赖升级或重构；
+- 只在 v0.6.1 上做「旧安卓可用性 + 墨水屏阅读体验」的修补；
+- 保留 v0.6.1 的旧 `expo-router`（并针对其路由队列卡死打了补丁与看门狗），不换成新版路由。
 
-- 不得在日志、Toast、错误上报、fixture、截图或测试快照中输出；
-- 调试网络请求时只记录 method、脱敏后的 path、status 和独立 request id；
-- 修改 `api/client.ts` 时检查成功与失败分支，避免请求头通过 `error.config` 泄露；
-- 登录态当前由 `useAuthStore` 主存到应用沙箱内的 `auth-storage.json`，并尝试以 SecureStore 保留兼容备份。调整此链路时要提供向后兼容迁移，不能静默丢失账号；
-- 真机捕获的知乎正文必须先脱敏，再放入 `features/rich-content/fixtures/`。
+如果发现某个问题"上游已经修了"，先判断修复是否依赖新依赖；依赖新依赖就不能直接搬。
 
-截至 2026-09-05，`api/client.ts` 原有完整 Cookie/config 日志已移除；登录 WebView 和 URL 解析异常仍输出完整 URL，存在敏感参数进入日志的风险。涉及这些链路时应补齐脱敏，详见 `docs/CODE_REVIEW_2026-09-05.md`。
+---
 
-## 实现约定
+## 2. 目录地图（先看这些文件）
 
-### TypeScript 与 React
+| 路径 | 作用 |
+| --- | --- |
+| `app/_layout.tsx` | 根布局：字体就绪门闩、Stack 路由、Provider |
+| `app/(tabs)/index.tsx` | 首页信息流（推荐 / 热榜 / 关注 / 日报），本地去重曝光写入（当前页停留 800ms 后 `recordExposures`） |
+| `app/(tabs)/profile.tsx` | 「我的」：收藏、历史、外观与定制、过滤与推荐、登录入口 |
+| `app/answer/[id].tsx`、`app/article/[id].tsx` | 独立路由的回答 / 文章详情（`PagerView` + `PagedZhihuReader`） |
+| `app/collections/[id].tsx` | 收藏夹：卡片点击跳转 `answer/article/pin` 详情，正文走整屏分页 |
+| `components/InkPager.tsx` | 通用一屏一页容器：左侧 26% / 中间 48% / 右侧 26% 点按区、`onPageChange`、翻页过渡入口 |
+| `components/InkPages.tsx` | 首页各频道整屏页，页脚「展开全文」独立点按区 |
+| `components/PagedZhihuReader.tsx` | 正文真分页阅读器：左侧 35% / 右侧 35% 点按区、上下翻页、左右滑切回答、末页/首页边界回调 |
+| `components/AnswerDetailView.tsx` | 回答详情：作者行 + 正文 + 元信息组装，透传 `onExitPrev/onExitNext/onSwitchAnswer/onPageChange` |
+| `components/InlineDetailOverlay.tsx` | 内嵌回答浮层（绕过 expo-router 卡死）：回答历史栈、左侧三级返回、读完进入下一回答 |
+| `components/InkRevealCurtain.tsx` | 软件幕布动画（`wave` 波浪幕布 / `flash` 墨闪）的覆盖层 |
+| `hooks/useInkPageTurn.ts` | 翻页过渡总控：`none / wipe / wave / flash` 四模式，`begin(from, to, dir, apply)` |
+| `hooks/useScreenPaging.ts` | 翻页手势：竖向 Pan（翻页）与横向 Pan（切回答）用 `Gesture.Race` 互斥 |
+| `utils/epdPageTurn.ts` | 硬件幕布动画的 JS 侧：写命令文件 `epd_turn_cmd` 给原生守护线程 |
+| `utils/pagedHtmlSplit.ts` | HTML 按句切块，供 `PagedZhihuReader` 预分页 |
+| `constants/inkTheme.ts` | 墨色常量、`InkTurnMode`、`INK_TURN_MODES`（设置页文案来源） |
+| `store/useSettingsStore.ts` | 设置持久化（`version: 17`，含 `inkTurnMode` 迁移） |
+| `native/volkeys/` | 原生音量键翻页补丁（`apply_volkeys.py` + `volkeys_methods.smali`） |
+| `native/epdturn/` | Yota EPD 硬件幕布补丁（`apply_epdturn.py` + `EpdTurn.smali` + `EpdCmd.smali` + `merge_apk.py`） |
+| `features/rich-content/` | 富文本渲染与 fixtures；业务代码只从 `@/features/rich-content` 导入 |
 
-- 保持 `strict: true`。外部 API 边界可先接为 `unknown`，随后用类型守卫或规范化函数收窄；不要新增无说明的 `any`。
-- Hook 必须无条件调用并位于 early return 之前；Effect、Callback、Memo 的依赖要完整，不能仅为消除诊断而盲目禁用规则。
-- 大型页面新增逻辑时，优先抽取 typed hook、组件或 feature。`app/(tabs)/index.tsx`、`app/question/[id]/index.tsx` 与富文本渲染器已经是维护热点。
-- 不要依赖数组 index 作为 key，除非数据确实没有稳定标识，并用窄范围 Biome 注释说明原因。
+---
 
-### 查询与乐观更新
+## 3. 用户可见行为规格（改动前先对齐）
 
-- 查询 key 必须包含会改变结果的全部参数；失效时尽量使用同一 key，谨慎使用过宽的前缀失效。
-- 无限列表优先使用 `hooks/useZhihuInfiniteQuery.ts`；下拉刷新使用 `utils/query.ts` 的精确 reset 语义。
-- 使用 `useOptimisticToggle` 时提供准确的泛型、`queryKey` 和不可变 `onUpdateCache`。确认成功提示基于 mutate 时的旧状态，并保留失败回滚与 settled 后校准。
-- 改动缓存形状、分页参数或并发 mutation 行为时，补充可重复测试；只看视觉结果不足以覆盖回滚与竞态。
+### 3.1 点按分区
 
-### 富文本
+| 界面 | 左 | 中 | 右 |
+| --- | --- | --- | --- |
+| 首页 / 列表（`InkPager`） | 26%：上一条 | 48%：打开当前条目 | 26%：下一条 |
+| 正文阅读（`PagedZhihuReader`） | 35%：上一页（带边界回调） | 交互区（链接 / 图片 / 选字） | 35%：下一页（带边界回调） |
 
-- 统一使用 `import { ZhihuContent } from '@/features/rich-content'`。
-- 修复正文解析或渲染问题时，将脱敏样本放入 `fixtures/inbox/`；确认结构后登记到 `fixtures/cases/` 与 manifest。
-- 至少运行 `npm run analyze:rich-content` 和 `npm run test:rich-content`。
-- RNRH 当前是迁移期实现与 fallback，目标架构见 `features/rich-content/docs/renderer-v2-plan.md`；不要重新扩大旧实现的公共边界。
+### 3.2 正文左侧点按三级规则
 
-### 路由、存储与原生配置
+`flip(-1)` 在第一页时触发 `onExitPrev`，由外面决定去向：
 
-- Expo Router 负责冷启动和热启动链接。支持新链接类型时同步检查 `app/+native-intent.tsx`、`utils/url.ts` 与 `app.json` intent filters。
-- 修改 SQLite schema 时递增 `DATABASE_VERSION` 并新增事务 migration；仓储操作继续经 `localDatabase.run` 串行化。
-- 修改 Zustand 持久结构时递增 store version 并实现 migration。
-- `package.json` 与 `app.json` 的应用版本必须同步。版本、原生依赖或原生字段变化后再运行 prebuild。
+1. **当前是首个回答**（用户从列表点进来的那条，`InlineDetailOverlay` 的 `target.id` / 独立页的 `initialId`）且在第一页 → 关闭详情，回到主页 / 列表原位置（`onClose()` / `router.back()`）。
+2. **当前是其他回答**（切过来的回答）且在第一页 → 回到**上一个看过的回答**，并停在它的**最后一页**（`InlineDetailOverlay` 用 `historyRef` 栈 + `startAtLast` 属性；独立路由页用 `historyRef` + `pagerRef.setPageWithoutAnimation` 回到对应回答）。
+3. **其他页** → 正常上一页。
 
-## 工作流与验证
+右侧：末页再点右侧 → 进入同一问题下的下一个回答（必要时 `fetchNextPage` 等待）；已经是最后一个回答才关闭并让列表翻下一条（`onExitNext`）。
 
-开始前先检查 `git status --short --branch`，保留用户已有改动。安装依赖优先使用锁文件：
+### 3.3 音量键（原生注入，`native/volkeys/`）
 
-```bash
-npm ci
+- 音量下（KEYCODE_VOLUME_DOWN）= 点屏幕右侧；音量上（KEYCODE_VOLUME_UP）= 点屏幕左侧。
+- 原生在视图树里按无障碍标签 `上一页` / `下一页` 找可见点按区，取中心坐标在 `DecorView` 上合成 `ACTION_DOWN` / `ACTION_UP`；找不到就交回 `super.dispatchKeyEvent`（设置、评论区等仍调音量）。
+- 不要在 JS 侧重复实现音量键逻辑。
+
+### 3.4 翻页动效（`InkTurnMode`）
+
+设置入口：`我的 → 外观与定制 → 墨水屏翻页 → 翻页动效`。
+
+| 值 | 名称 | 行为 |
+| --- | --- | --- |
+| `none` | 无动画（默认） | 硬切 |
+| `wipe` | 左右翻页 | 调用 Yota EPD 硬件幕布动画（见 §4）；非 Yota 设备上等同硬切 |
+| `wave` | 波浪幕布 | 纯软件：纸白波浪幕布扫入盖满 → 换页 → 同方向扫出，约 0.9s |
+| `flash` | 墨闪刷新 | 整屏闪黑，切页在黑幕中完成 |
+
+- `store/useSettingsStore.ts` 的 `version` 当前为 **17**：`<16` 迁移为 `wipe`，`<17` 再把旧默认 `wipe` 改回 `none`。改持久化结构必须递增 version 并写迁移，不能原地改旧迁移。
+- 修改选项文案时同步 `constants/inkTheme.ts`、`app/settings/appearance.tsx`、`README.md`。
+
+### 3.5 其它约定
+
+- 评论区为**只读**：`app/comments/[id].tsx`、`app/comments/replies/[id].tsx` 隐藏了写评论栏与回复按钮，不要恢复输入框。
+- 震动反馈默认关闭；字体 `InkSerif` / `InkSerifBold` 运行时从 base64 解到缓存再 `expo-font.loadAsync`（底包没有字体资源命名空间，不要改用 `require('../assets/fonts/...')`）。
+- 推荐流「本地 Feed 去重」开关在 `我的 → 过滤与推荐`，对应 `store` 里的 `localDedupEnabled`；曝光写入依赖 `InkPager.onPageChange`，不要改回 `FlashList` 可见性回调。
+
+---
+
+## 4. Yota EPD 硬件幕布翻页链路（最容易踩坑）
+
+### 4.1 时序
+
+```
+JS  useInkPageTurn.begin()  [mode === 'wipe']
+ │  ① armEpdPageTurn(dir) → FileSystem.writeAsStringAsync(cacheDir + 'epd_turn_cmd', 'hr:<ts>:<seq>')
+ │        dir=1 下一页 → 'hr'；dir=-1 上一页 → 'hl'
+ │  ② 等 EPD_ARM_DELAY_MS (70ms) → apply() 切到新页
+ │  ③ 等 EPD_TURN_TOTAL_MS (520ms) → resetEpdPageTurn() 写 'reset:<ts>:<seq>'，解锁翻页
+ ▼
+原生 EpdTurnWatcher（守护线程，MainActivity.onCreate 启动，10ms 轮询）
+ │  读 cache/epd_turn_cmd，去重（sLastRaw），只认前缀 reset / hr / hl
+ │  → runOnUiThread(EpdCmd) → EpdTurn.handle(activity, cmd)
+ ▼
+EpdTurn.handle（反射，不依赖 <uses-library>）
+ ├─ DexClassLoader('/system/priv-app/YotaDevicesSDK/YotaDevicesSDK.apk', cacheDir /* 不能传 null */)
+ │    加载 com.yotadevices.sdk.Epd / Epd$Animation / EpdUpdateParams
+ ├─ arm:  Animation.getAnimationHorizontalRight(activity)  ['hr']
+ │       或 Animation.getAnimationHorizontalLeft(activity) ['hl']
+ │        params = Epd.getEpdUpdateParams(decorView)
+ │        params.setUpdateType(4); params.setDithering(1)
+ │        params.setCustomAnimation(frames)
+ │        Epd.setEpdUpdateParams(decorView, params)
+ └─ reset: params.setCustomAnimation(null); params.setUpdateType(0); params.setDithering(0)
+            Epd.setEpdUpdateParams(decorView, params)
 ```
 
-按改动范围运行验证，最低基线为：
+动画由 EPD 控制器在**新页的第一次整屏刷新**时播放：竖帘从所点一侧推进 → 帘后是新页的黑底白字负片 → 整屏反色清屏 → 第二道竖帘翻回白底黑字。页面内容不跟帘子移动。
+
+### 4.2 为什么用命令文件而不是深链
+
+早期用 `Linking.openURL('zhihu--://epd-turn?anim=hr')` + `onNewIntent` 拦截，结果深链会触发一次 Activity resume 重绘，把刚挂上的动画参数提前消费掉（旧页闪负片、新页没动画）。改成写缓存文件后完全不经过 Activity 生命周期，挂参时机可控。`MainActivity.smali` 里的 `onNewIntent` 是遗留路径，可以不用。
+
+### 4.3 踩过的坑（改原生注入前必读）
+
+1. **不要加 `<uses-library android:name="com.yotadevices.sdk" android:required="false"/>`**：Yota 框架会按 SDK 应用改变窗口布局度量，界面被压成 480×853（720×1280 的 2/3），右侧和底部被裁。必须用 `DexClassLoader` 动态加载。
+2. **`DexClassLoader` 的 optimizedDirectory 在 API 25 不能传 `null`**（NPE），传 `context.getCacheDir().getAbsolutePath()`。
+3. **`MainActivity` 不能有第二个 `onCreate`**：synthetic 追加同名方法会导致 dex 校验失败（`Direct/virtual method ... not in expected list`），ART 直接拒绝加载整个 dex，表现是「应用点不开」。只在原有 `onCreate` 的 `invoke-super` 之后插入一行 `invoke-static {p0}, ...EpdTurn;->startWatcher(Landroid/app/Activity;)V`（只用 p0，`.locals 0` 不用改）。
+4. **新增 smali 类的构造函数必须写 `.method constructor <init>`**；写成 `.method public <init>` 会被归进 virtual methods，同样 dex 校验失败。`EpdCmd` 做成独立顶层类（`implements Runnable`），不要用内部类。
+5. **smali 分支方向极易写反**：`if-eqz v0, :label` 是「v0 == 0 时跳转」；判断 `File.length()` 用 `cmp-long` 后 `if-lez v1, :sleep_normal`（长度 <= 0 才跳过读取）。历史上 `if-nez` / `if-gtz` 写反导致动画静默不触发。
+6. **reset 要把 updateType / dithering 还原为 0、customAnimation 置 null**，否则后续普通刷新也会套用动画参数。
+7. 反射调用失败会被 `catch Throwable` 吞掉只打一条 `EpdTurn` 日志（`fail: ...`），真机验证时用 `adb logcat -s EpdTurn` 看 `armed hr frames=…` / `reset ok`。
+
+### 4.4 重建原生补丁
 
 ```bash
-npm run check
+# 以带最新 bundle 的 volkeys 版为底包，重新注入 EPD 补丁
+python native/epdturn/apply_epdturn.py \
+  --base-apk <volkeys 或官方底包>.apk \
+  --bundle build/index.android.bundle \
+  --apktool-jar <apktool_2.9.3.jar> \
+  --signer-jar <uber-apk-signer-1.3.0.jar> \
+  --out-name zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk
 ```
 
-补充检查：
+- 本机只有 32 位 Java 8，apktool 用 `-Xmx1200m`（脚本已写死，再大起不来）。
+- 签名始终用 uber-apk-signer 内嵌的旧 debug 证书（证书 SHA-256 `1e08a903…`），与 Releases 里历史包一致，用户才能覆盖安装保留登录。`~/.android/debug.keystore` 可能已被重建，**不要用它**。
+- 音量键补丁重建方式同理：`native/volkeys/apply_volkeys.py`（用法见文件头注释）。
+
+---
+
+## 5. 构建与出包（Windows、无 Android SDK）
+
+完整步骤与示例见 [`EINK_EDITION.md`](./EINK_EDITION.md) §4，以下是 AI 需要记住的要点：
 
 ```bash
-npm run analyze:rich-content
-./node_modules/.bin/biome check .
+# 1) 导出 Hermes 字节码 bundle（每次改 JS 必做）
+EXPO_NO_TELEMETRY=1 SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_NO_UPLOAD=1 CI=1 \
+npx expo export:embed --platform android --dev false --bytecode \
+  --entry-file node_modules/expo-router/entry.js \
+  --bundle-output build/index.android.bundle \
+  --assets-dest build/assets
+
+# 2) 仅换 bundle 的话：用 zipfile 按条目重建 APK（7z u 在本机会失败），再签名
 ```
 
-`npm run lint` 执行只读的 `biome check .`；需要应用 Biome 修复时使用 `npm run lint:fix`。`npm run lint:fix` 与 `npm run format` 会修改文件，运行后必须逐项复核 diff。
+- **底包**：v0.6.1 官方 arm64-v8a 预览 APK（或已含原生注入的上一版权威产物）。底包、`build/`、`node_modules/`、keystore 都不入库。
+- **合并原则**：只替换 `AndroidManifest.xml`、`classes*.dex`、`assets/index.android.bundle`，其余条目（资源、原生库）保持底包原样；丢弃 `META-INF/` 后重签。
+- **APK 命名**：`zhihu-minus-minus-v0.6.1-<特性>-arm64-v8a.apk`；发布用 git tag / Release tag 如 `v0.6.1-hwwipe`（历史 tag `v0.6.1-eink` 保留不动）。
+- **发布**：创建 Release、上传 APK，并在 Release 说明里写 SHA-256 与「不含登录信息」声明。
+- **不要**提交 `android/`、`ios/`、`.expo/`、`build/`（已在 `.gitignore`）。
 
-`npm run check` 是 CI 和发布前的聚合质量门禁，依次执行类型检查、Biome、三组测试及富文本 fixture 分析。PR 与 `main` push 使用 `.github/workflows/ci.yml`；手动发布使用 `.github/workflows/build.yaml`，在同一次运行中汇总 Android 与 iOS artifact。发布前必须同步 `package.json` 与 `app.json` 的版本，并从 `main` 创建尚不存在的 `v<version>` tag。详见 `docs/RELEASING.md`。
+---
 
-Dependabot 的 npm 普通更新只允许每月分组的 patch 更新；Expo SDK、React Native 及配套 `expo-*` 主版本升级必须手动统一进行，不能合并跨 SDK 的单包升级。依赖 PR 必须同步更新锁文件，并以 `npm ci` 成功作为前置条件。
+## 6. 验证清单
 
-截至 2026-09-05（基于 `906aade` 的未提交工作流改动），聚合检查通过：18 个富文本测试、7 个主题测试、5 个用户资料测试及 6 个 fixture 校验通过；全仓 Biome 为 0 个 error、143 个 warning。不要把这些存量 warning 误报为本次改动引入，也不要新增诊断。详细基线和优先级见 `docs/CODE_REVIEW_2026-09-05.md`。
+提交前：
 
-## 完成标准
+```bash
+npx tsc --noEmit          # 必须 0 错
+npm run lint              # biome 只读检查；改动文件不要新增 error
+npm test                  # 富文本 / 主题 / 个人资料等单测
+```
 
-- 需求对应的实现与文档一致，没有顺手扩大范围；
-- 敏感信息未进入日志、fixture 或提交；
-- 类型检查通过，相关测试通过，改动文件通过 Biome；
-- 原生、路由、缓存或持久结构变化附带相应验证与迁移；
-- 最终交付说明已运行的命令、未运行的真机/平台验证以及剩余风险。
+动了原生注入或翻页逻辑时，必须真机验证（`adb devices` 查设备）：
+
+```bash
+adb install -r out/<apk>
+adb shell am force-stop com.huamu013.ZhihuMinusMinus
+adb shell monkey -p com.huamu013.ZhihuMinusMinus 1
+adb logcat -d -s EpdTurn AndroidRuntime | tail -20
+```
+
+- 冷启动后进程存活、无 `FATAL EXCEPTION`；
+- 选「左右翻页」后翻页日志出现 `hr:<ts>:<seq>` / `armed hr frames=<N>` / `reset ok`；
+- 界面铺满 720×1280（没有缩到左上角）；
+- 左侧点按三档规则、音量键、翻页后页面内容正确（可 `adb shell screencap` 看 EPD）。
+- 未做真机验证的内容要在交付说明里写清楚「未验证」。
+
+---
+
+## 7. 安全与隐私红线
+
+- Cookie、`z_c0`、`d_c0`、`_xsrf`、`x-zsec` 系列请求头、完整 Axios config、账号手机号、GitHub token、keystore 口令都视为敏感信息：**不得**写进代码、日志、Toast、测试 fixture、截图、提交信息或文档。
+- 登录态只存在于设备本机应用沙箱（`auth-storage.json` / SecureStore），仓库与 APK 里不得夹带任何人的登录数据。
+- 真机抓取正文做 fixture 前必须脱敏。
+- 发布 APK 不得带 `android:debuggable="true"`；构建产物里不要留调试用 `console.log` 打印请求头。
+- git 推送用本机凭据助手（GitHub CLI），不要把 token 拼进 remote URL 或脚本。
+
+---
+
+## 8. 文档分工
+
+| 文件 | 读者 | 内容 |
+| --- | --- | --- |
+| `README.md` | 普通用户 | 这是什么、下哪个包、怎么装、怎么点、常见问题 |
+| `EINK_EDITION.md` | 开发者 | 每一版改了什么、交互表、原生注入原理、构建与产物哈希 |
+| `AGENTS.md`（本文件） | AI 编码助手 | 项目地图、行为规格、坑位、构建/验证/隐私红线 |
+| `BUILD_WINDOWS.md` | 开发者 | 带 Android SDK 的常规构建方式（上游保留） |
+
+修改代码后同步更新相关文档；改了用户可见行为必须更新 `README.md` 与 `EINK_EDITION.md`。

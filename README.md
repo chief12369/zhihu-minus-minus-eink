@@ -1,217 +1,143 @@
-# 🐱 知乎-- (Zhihu Minus Minus)
-b站 https://www.bilibili.com/video/BV1dnUtzGEm4/?spm_id_from=333.1387.upload.video_card.click 使用视频
-> [!TIP]
-> **🧊 墨水屏整屏翻页版（本 Fork）**
-> 本仓库基于上游 **v0.6.1** 源码定制，面向 Android 7.1.1 墨水屏设备（实测 YOTA Y3）：
-> 一屏一页、点按翻页；正文字符级预分页；「素笺」版式 + 全站内嵌思源宋体（离线可用）；读完回答再点右侧会进入同一问题的下一个回答；**原生支持实体音量键翻页：音量下=点右侧（下一页/下一条），音量上=点左侧（上一页）**；修复「展开全文 / 评论区点不开」。
-> 详细改动见 **[EINK_EDITION.md](./EINK_EDITION.md)**，已构建的 APK 见 [Releases](https://github.com/chief12369/zhihu-minus-minus-eink/releases)（最新已发布为带原生音量键的「素笺」只读版 `…-sujian-volkeys-arm64-v8a.apk`，约 29.4 MiB；另保留「素笺」只读版 `…-sujian-arm64-v8a.apk`（约 28.9 MiB）以及评论框透明版、评论只读版等旧构建）。
-> 本分支仅支持 arm64-v8a。
+# 知乎减减 · 墨水屏版
 
-> [!WARNING]
-> **⚠️ 系统 WebView 内核太旧，使用前必须先更新**
-> 这类 Android 7.1.1 墨水屏设备（如 YOTA Y3）自带的 **Android System WebView 内核版本太旧**，打不开新版知乎登录页的验证码，会出现**短信验证码加载不出来 / 登录失败 / 登录页空白**。
-> 请先把系统 **Android System WebView 升级到 119.0.6045.53 或更高版本**（实测可用版本）：
-> 直接下载安装包 👉 [webview-119.0.6045.53-min24-arm32+64.apk](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/webview-119.0.6045.53-min24-arm32%2B64.apk)（约 209 MB，minSdk 24，含 arm32+64；在设备上安装并允许「安装未知来源应用」，装完**重启本应用**即可）。
-> 若设备有多个 WebView 实现，可在「开发者选项 → WebView 实现」中选用新版；不升级 WebView 的话，验证码登录无法完成。
+一个专门给 **YOTA Y3 这类小屏墨水屏手机** 用的知乎阅读器：纯白纸面、纯黑文字、一屏一页，像看口袋书一样点一下翻一页。
 
-> [!IMPORTANT]
-> **🚧 项目声明**：本项目目前核心功能基本稳定，但仍有不完善之处；知乎 API 的变动也可能导致部分功能失效。
->
-> 欢迎提交 Issue、Pull Request 或 Fork 参与改进。也可以看看其他客户端：
-> - <https://github.com/zhihulite/Hydrogen>  
-> - <https://github.com/zly2006/zhihu-plus-plus>
-
-![zhihu--](./assets/images/favicon.svg)
-
-一款轻量级、纯净、无广告的第三方知乎客户端，基于 **React Native (Expo)** 构建。旨在回归阅读本质，提供极致丝滑的知乎浏览体验。
-
-## ✨ 特性
-
-- **纯净与轻量**: 只有你想看的内容，没有广告，没有臃肿的功能。
-- **沉浸式体验**: 适配系统亮色与暗色模式，支持**全局主题色自定义**，支持感应设备自动旋转。
-- **多账号与游客**: 支持**多账号无缝切换**，并提供基础阅读的**游客模式**（免登录浏览 Feed 流）。
-- **完善的功能**:
-  - **首页**: 热榜、推荐、关注动态。顶部 Tab 实时联动，底部 Tab 支持点击刷新。
-  - **滑动浏览**: 首页子频道、发布中心、个人中心通过统一的水平滑动轴无缝切换；问题详情页支持**左右滑动快速切换回答**。
-  - **搜索**: 全站与个人主页深度搜索，支持联想词、综合/用户搜索、回答/文章/最新发布筛选及关键词高亮。
-  - **内容渲染**: 集中维护的富文本渲染模块，支持图片、公式、链接卡片、段落互动与回答详情预取。
-  - **创作发布**: 发布中心支持写回答、写文章、发想法和提问题；正文编辑器支持标题、粗体、引用、列表、链接及图片上传预览，回答支持搜索问题或查看受邀问题。
-  - **互动交流**: 完善的评论区交互（支持查看和上传图片、二级回复、复制评论及删除自己的评论），支持文章 (Articles)、想法与话题 (Topics) 的展示与评论。
-  - **个人中心**: 个人主页展示。支持**多收藏夹管理**、**浏览历史记录云端同步**（可选开启/多选删除/一键清空）、全面的关注列表（用户/专栏/话题/收藏夹），并可查看关注用户的最近发布内容。
-- **深度链接 (Deep Linking)**: 完整支持 `zhihu.com` 外部链接及 `zhihu://` 协议唤起应用，知乎内部链接智能归一化跳转。
-- **个性化交互设置**: 自由定制列表点击反馈（安卓水波纹 / 透明度+缩放模式），自定义动画数值。
-- **一键更新**: 支持从 GitHub Releases 自动检测并下载安装新版本。
-- **现代化架构**: 全面拥抱 Expo Router、TanStack Query V5、Tailwind CSS (NativeWind) 和 Zustand。
-
-## 📸 界面预览
-
-<div align="center">
-  <table style="border-collapse: separate; border-spacing: 15px;">
-    <tr>
-      <td align="center" valign="top">
-        <img src="./screenshot/v0.0.4/photo_2026-03-12_23-31-07.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>搜索</b><br />
-      </td>
-      <td align="center" valign="top">
-        <img src="./screenshot/v0.1.3/Screenshot_20260705_190342.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>问题详情</b><br />
-      </td>
-      <td align="center" valign="top">
-        <img src="./screenshot/v0.0.4/photo_2026-03-12_23-33-16.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>夜间模式</b><br />
-      </td>
-      <td align="center" valign="top">
-        <img src="./screenshot/v0.1.3/Screenshot_20260705_190004.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>关注更新</b><br />
-      </td>
-      <td align="center" valign="top">
-        <img src="./screenshot/v0.0.4/photo_2026-03-12_23-31-25.jpg" width="160" style="border-radius: 16px; border: 1px solid #eee; box-shadow: 0 4px 12px rgba(0,0,0,0.1);" />
-        <br /><br />
-        <b>段落交互</b><br />
-      </td>
-    </tr>
-  </table>
-</div>
-
-## 📦 下载与安装
-
-### 🤖 Android
-
-你可以直接前往 [GitHub Releases](https://github.com/huamurui/zhihu-minus-minus/releases) 下载最新的 APK 文件进行安装。
-
-> [!NOTE]
-> 请留意 APK 文件名。当前 preview 构建只包含 `arm64-v8a`，不支持 32 位或 x86 设备。
-
-也可以从源码构建：
-
-1. `git clone` 本仓库。
-2. 安装环境（参考下方的 **快速开始**）。
-3. 生成原生工程并运行本地 EAS 构建：
-
-```bash
-npm run prebuild
-eas build --platform android --profile preview --local
-```
-
-Windows 无法运行 `eas build --local`，请使用 [Windows 本地构建指南](./BUILD_WINDOWS.md) 中的 Gradle 流程。
-
-### 🍎 iOS
-
-本应用不会在 App Store 上架。
-[GitHub Releases](https://github.com/huamurui/zhihu-minus-minus/releases) 可以在这里找找，有尝试打包的未签名 ipa 但我没什么 ios 越狱经验和设备，可能无法使用。
-
-- rn 打的 ipa 包 ios 最低要求 ios15.1，但具体什么情况不清楚喵...
-
-如果你有 mac，可以试试自己打包：
-
-1. `git clone` 本仓库。
-2. 安装环境（参考下方的 **快速开始**）。
-3. 使用自己的 Apple ID 在 Xcode 中进行签名并编译到真机。
-
-```bash
-npm run prebuild -- --platform ios
-cd ios && pod install
-npx expo run:ios --configuration Release --device
-```
-
-⬆️ 这个在 ios26 也不好用了，建议 Xcode 里 build。
-
-(有认试过 expo 的线上打包一定要 apple 开发者账号哦...)
-
-## 🚀 快速开始
-
-Windows 上启动、调试和打包 Android 应用，请参考 [Windows 本地构建指南](./BUILD_WINDOWS.md)。
-
-本项目涉及到一些原生库，推荐使用 **Development Build** 进行开发。
-
-基础环境：
-
-- Node.js 20 或更高版本、npm；
-- Android：JDK 17、Android SDK、ADB 或模拟器；
-- iOS：macOS、Xcode、CocoaPods；
-- EAS CLI 仅在使用 EAS 构建时需要。
-
-1. **安装依赖**
-
-```bash
-npm ci
-```
-
-2. **生成原生项目目录**
-
-```bash
-npm run prebuild
-```
-
-`android/` 与 `ios/` 是生成物且不会提交到仓库。修改原生依赖、原生配置或 `app.json` 后需要重新运行 prebuild。
-
-3. **运行 Android**（需要 ADB 或模拟器环境）
-
-```bash
-npm run android
-```
-
-4. **运行 iOS**（需要 Mac 且安装 Xcode）
-
-```bash
-npm run ios
-```
-
-### 提交前验证
-
-```bash
-npm run check
-```
-
-`npm run check` 会依次执行 TypeScript、Biome、全部测试和富文本 fixture 分析。全仓只读检查也可单独运行 `npm run lint`；需要应用 Biome 修复时使用 `npm run lint:fix`，并逐项复核改动。截至 2026-09-05（基于 `906aade` 的未提交工作流改动），聚合检查通过；全仓 Biome 为 0 个 error、143 个 warning，详情见 [最新代码审查记录](./docs/CODE_REVIEW_2026-09-05.md)。
-
-富文本模块的目录约定、fixture 与专项命令见 [features/rich-content/README.md](./features/rich-content/README.md)。面向自动化开发者的维护规则见 [AGENTS.md](./AGENTS.md)。
-
-## 📦 GitHub Actions
-
-本项目配置了两类 GitHub Actions 工作流：
-
-- **Pull Request 与 main 分支质量检查**（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）
-- **同时构建 Android APK、iOS 未签名 IPA 并创建 Release**（[`.github/workflows/build.yaml`](.github/workflows/build.yaml)）
-
-### 1. 前置准备 (Fork 与 Secrets 配置)
-
-1. **Fork 仓库**：点击项目右上角的 **Fork** 按钮，将仓库复制到你自己的 GitHub 账号下。
-2. **启用 Actions**：进入你 Fork 的仓库，点击 **Actions** 标签页，点击 *“I understand my workflows, go ahead and enable them”* 开启工作流权限。
-3. **配置密钥 (Secrets)**：在 Fork 仓库设置中（`Settings` -> `Secrets and variables` -> `Actions`）点击 **New repository secret** 添加：
-   - `EXPO_TOKEN` *(Android 构建必填)*: 你的 Expo Token（需先在 [Expo 官网](https://expo.dev) 注册账号，然后在 [Access Tokens](https://expo.dev/settings/access-tokens) 页面新建并复制 Token）。
-   - `FIREBASE_ANDROID_JSON_B64` *(可选)*：需要 Firebase 配置时提供 base64 内容；未设置会自动跳过。
-
-### 2. 触发打包步骤
-
-1. 同步修改 `package.json` 与 `app.json` 的版本号，提交并推送到 `main`。
-2. 进入仓库的 **Actions** 页面，选择 **Build Android + iOS and Release**。
-3. 点击 **Run workflow** 并选择 `main`。默认生成草稿 Release；勾选 `publish_release` 后会在成功构建后直接公开发布。
-
-> [!NOTE]
-> Ubuntu 和 macOS job 会在同一次运行中分别构建 APK 与 IPA，再由 Release job 自动下载两个 artifact、生成 `SHA256SUMS.txt` 并上传，无需手动中转 IPA。完整流程和失败重试说明见 [发布指南](./docs/RELEASING.md)。
-
-## 🔐 登录说明
-
-由于知乎 API 的安全性限制（X-ZSE-96 等），目前采用 WebView 自动拦截方案：
-
-- 打开应用 -> 进入“我的” -> 点击登录按钮。
-- 在弹出的登录界面完成登录。
-
-## 🤝 贡献与声明
-
-- **免责声明**: 本项目仅供学习交流使用，不建议用于商业用途。
-- **License**: GPL-3.0 license
-
-### 👥 贡献者 (Contributors)
-
-<a href="https://github.com/huamurui/zhihu-minus-minus/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=huamurui/zhihu-minus-minus" />
-</a>
+> 这是第三方开源客户端「知乎--」的墨水屏定制版，**不是知乎官方应用**，也不需要你的知乎密码交给本应用保存——登录走知乎自己的网页。
 
 ---
-**Version**: v0.6.1 | **Last Updated**: 2026-09-18
+
+## 它有什么不一样
+
+- **一屏一页**：每页刚好一屏，不用上下滑长文；翻页就是整页换掉。
+- **纸书排版**：白底黑字、内置思源宋体（不用联网下字体）、细墨线分隔、页脚有页码。
+- **安静的界面**：没有广告、没有花哨动画和推荐流里重复的内容（重复内容过滤可以在设置里关掉）。
+- **点屏幕就能看**：左侧上一页、右侧下一页；实体音量键也能翻页。
+- **YOTA 墨水屏专属翻页动画**：选「左右翻页」时，会调用 Yota 墨水屏控制器自带的硬件幕布动画——一道竖帘从右往左扫过，帘后已经是新一页的「黑底白字」反色画面，第二道帘再把画面翻回正常的白底黑字。其他设备上自动退化为无动画。
+- **读完自动接下一篇**：回答翻到最后一页再点右侧，会直接进入同一问题下的下一个回答。
+
+---
+
+## 适合什么设备
+
+| 项目 | 要求 |
+| --- | --- |
+| 设备 | YOTA Y3（已实测）；其它 Android 墨水屏手机可以试，不保证体验 |
+| 屏幕 | 720 × 1280 墨水屏效果最好 |
+| 系统 | Android 7.1.1（API 25）及以上 |
+| 处理器 | 仅支持 64 位 ARM（arm64-v8a） |
+
+---
+
+## 下载与安装
+
+### 1. 下载安装包
+
+打开 [Releases 页面](https://github.com/chief12369/zhihu-minus-minus-eink/releases)，下载最新的：
+
+**`zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk`**（约 29.4 MB）
+
+> 页面里其它 APK 是早期版本或对照版本，第一次装只认文件名里带 `hwwipe` 的这个即可。
+
+### 2. 先升级系统 WebView（重要！）
+
+YOTA Y3 自带的网页内核太旧，**不升级的话，知乎登录页的短信验证码会加载不出来**。
+
+1. 下载并安装 [WebView 119 安装包](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/webview-119.0.6045.53-min24-arm32%2B64.apk)（约 209 MB）。
+2. 装完后**重启手机**（或至少划掉知乎减减重新打开）。
+
+### 3. 安装知乎减减
+
+1. 把下载好的 APK 传到手机（数据线、网盘、蓝牙都行）。
+2. 用文件管理器点开 APK，按提示允许「安装未知来源应用」。
+3. 如果手机里装过旧版知乎减减，直接覆盖安装即可，**登录状态会保留**。
+
+---
+
+## 第一次使用
+
+1. 打开应用，首页会直接显示推荐内容，不登录也能看。
+2. 想登录：点底部 **我的** → **登录**，在弹出的知乎网页里用短信验证码登录。
+3. 推荐相关设置：**我的 → 过滤与推荐 → 本地 Feed 去重**，可以开关「不重复看过的内容」。
+
+---
+
+## 怎么翻页
+
+### 首页（推荐 / 热榜 / 关注 / 日报）
+
+| 点哪里 | 会发生什么 |
+| --- | --- |
+| 屏幕右侧 26% | 下一条 |
+| 屏幕中间 48% | 打开当前这条（看回答全文） |
+| 屏幕左侧 26% | 上一条 |
+| 底部「展开全文」 | 直接进入全文阅读 |
+
+### 正文阅读（回答 / 文章）
+
+| 操作 | 会发生什么 |
+| --- | --- |
+| 点右侧 35% | 下一页；**已经是最后一页**时，进入同一问题下的下一个回答 |
+| 点左侧 35% | 上一页；如果已经在**这条回答的第一页**：① 它就是你从主页点进来的第一条回答 → **回到主页**；② 它是你切过来的其他回答 → **回到上一个回答的最后一页** |
+| 点中间 | 点链接、看大图、选文字 |
+| 左右滑动 | 切换到同一问题里的上一个 / 下一个回答 |
+| 上下滑动 | 上一页 / 下一页 |
+
+### 实体音量键
+
+- **音量下键** = 点屏幕右侧（下一页 / 下一条）
+- **音量上键** = 点屏幕左侧（上一页；第一页时同样遵守上面的回退规则）
+- 只在有翻页区域的页面生效；在设置、评论区、「我的」等页面按音量键仍然是调音量。
+
+---
+
+## 翻页动画怎么选
+
+进入 **我的 → 外观与定制 → 墨水屏翻页 → 翻页动效**：
+
+| 选项 | 效果 |
+| --- | --- |
+| **无动画**（默认） | 点一下立刻换页，最省电、无残影 |
+| **左右翻页** | 调用 Yota 墨水屏控制器的硬件幕布动画：竖帘推进 → 黑底白字负片清屏 → 第二道竖帘翻回白底黑字；上一页方向相反。**只在 Yota 墨水屏设备上生效**，其他设备上等同无动画 |
+| **波浪幕布** | 一张纸白色的幕布带着波浪边扫过整屏，盖住旧页后换成新页再扫开，约 0.9 秒 |
+| **墨闪刷新** | 整屏闪黑一下，换页藏在全黑的那一瞬间 |
+
+---
+
+## 常见问题
+
+**登录页打不开 / 收不到验证码 / 一片空白？**
+先把系统 WebView 升级到 119（见上面「先升级系统 WebView」），装完重启应用。这是旧设备最常见的问题。
+
+**选了「左右翻页」但没看到幕布动画？**
+- 确认设备是 Yota 墨水屏（YOTA Y3 等），且是在 EPD 墨水屏上运行；
+- 确认动效确实选中了「左右翻页」，不是默认的「无动画」；
+- 动画只有整页刷新时才出现，点太快被上一次动画挡住了可稍等半秒再点。
+
+**安装时提示「签名不一致」/ 装不上？**
+先卸载手机里的旧版再安装。注意卸载会清除本机登录状态，需要重新登录。
+
+**界面字太小 / 太大？**
+在 **我的 → 外观与定制 → 字体与排版** 里调整字号。
+
+**为什么评论区不能发评论？**
+这个墨水屏版把评论区做成了只读（方便触屏不灵、输入法不顺手的老设备），可以看评论、看回复，不能发评论。
+
+**耗电吗？**
+墨水屏只在画面变化时耗电，静态阅读几乎不耗电。默认的「无动画」最省电。
+
+---
+
+## 隐私与声明
+
+- 安装包里**不包含任何人的账号、密码、Cookie 或登录信息**；你的登录状态只保存在手机本机的应用数据里。
+- 本项目与知乎官方无关，仅供学习交流使用，请勿用于商业用途。
+- 代码基于上游开源项目 [huamurui/zhihu-minus-minus](https://github.com/huamurui/zhihu-minus-minus) v0.6.1 修改，遵循 **GPL-3.0** 许可证。
+
+---
+
+## 给开发者和 AI 助手
+
+- 改动清单与实现细节：[EINK_EDITION.md](./EINK_EDITION.md)
+- 给 AI 协作者的项目说明：[AGENTS.md](./AGENTS.md)
+- 原生注入补丁源码：`native/volkeys/`（音量键）、`native/epdturn/`（Yota 硬件幕布翻页）
+- Windows 本地构建与出包流程：[BUILD_WINDOWS.md](./BUILD_WINDOWS.md)

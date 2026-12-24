@@ -35,15 +35,17 @@
 | 屏幕右侧 | 26% | 下一条 |
 
 - 底部「展开全文 ▾」按钮拥有独立的可点区域（优先级高于中间区），点击进入该回答全文。
-- 翻页**默认无动画**（点按直接硬切，最省电、无残影）。可在「外观与定制 → 墨水屏翻页 → 翻页动效」切换为「波浪幕布」（纯软件复刻水波纹：整张纸白幕布带平滑波浪边与墨线，自右向左扫入盖住旧页 → 铺满瞬间换页 → 继续扫出露出新页，约 0.9 秒；上一页方向相反）或「墨闪刷新」（整屏黑白一闪，切页发生在全黑瞬间，顺带清理残影）。仍不做手指跟随/拖拽进度，点一下就是完整翻一页。
+- 翻页**默认无动画**（点按直接硬切，最省电、无残影）。可在「外观与定制 → 墨水屏翻页 → 翻页动效」切换为四种模式：「左右翻页」（调用 Yota 墨水屏控制器的硬件幕布动画：竖帘从所点一侧推进 → 帘后整屏新页负片（黑底白字）→ 整屏反色清屏 → 第二道竖帘翻回白底黑字；只供 Yota 墨水屏设备使用，见 §3.8）、「波浪幕布」（纯软件复刻水波纹：整张纸白幕布带平滑波浪边与墨线，自右向左扫入盖住旧页 → 铺满瞬间换页 → 继续扫出露出新页，约 0.9 秒；上一页方向相反）或「墨闪刷新」（整屏黑白一闪，切页发生在全黑瞬间，顺带清理残影）。仍不做手指跟随/拖拽进度，点一下就是完整翻一页。
 
 ### 正文阅读（回答 / 文章 / 日报）
 
 | 点按区域 | 行为 |
 | --- | --- |
-| 左侧 | 上一页；已在第一页时**退出阅读**回到首页 |
+| 左侧 | 上一页；在**当前回答的第一页**时按三级规则：① 当前是首个回答（从列表点进来的那条）→ 退出阅读回到主页 / 列表原位置；② 当前是其他回答 → 退到**上一个看过的回答的最后一页**；③ 其他页 → 正常上一页 |
 | 右侧 | 下一页；已在最后一页时**进入同一问题的下一个回答**（下一批回答未加载完时自动等待并切过去）；只有已是该问题最后一个回答时，才退回首页并翻下一条内容 |
 | 中间 | 正文内链接、图片、选字等原有交互 |
+
+- 左侧三级规则在 `InlineDetailOverlay`（内嵌浮层）与 `app/answer/[id].tsx`（独立路由页）各有一份实现：都用 `historyRef` 记录看过的回答栈，浮层额外用 `startAtLast` 让 `PagedZhihuReader` 落在上一个回答的最后一页。
 
 - 正文在打开时**一次性划分为固定页面**：第一页填满，最后一页不足一屏时下半部分留白；翻页只切页，不再重新滚动或刷新。
 - 回答之间的切换仍保留左右滑动；阅读器顶部的作者行、底部的元信息与正文**同一帧出现**，不会出现「先出正文再跳标题」。
@@ -196,6 +198,18 @@
 - **产物**：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk)）。
 - **真机验证（YOTA Y3，EPD 720×1280 墨水屏，2026-12-19）**：首页音量下 1/12 → 2/12、音量上回 1/12；点开回答（24 页）后音量下 1/24 → 2/24 → 3/24、音量上回 2/24，背后的首页仍停在 1/12；返回键退出阅读器正常；「我的」页按音量键不触发点按、页面不变；`logcat` 无 FATAL。主屏（1080×1920）同样按视图实际坐标计算（未单独实测）。
 
+### 3.8 Yota EPD 硬件幕布翻页（翻页动效「左右翻页」）
+
+用户期望的观感不是软件遮罩，而是 YotaPaper 那种调用墨水屏控制器（`com.yotadevices.sdk.Epd`）播放的**全屏硬件幕布动画**：一道竖帘从右向左推进，帘经过处已换成新页内容但显示为黑底白字的负片；帘到左边缘时整屏变成一帧深色反色阅读页；随后第二道竖帘从右向左扫过，把反色画面翻回正常白底黑字。上一页方向相反，内容不跟帘子移动。
+
+- **链路**：JS `hooks/useInkPageTurn.ts`（`wipe` 分支）→ `utils/epdPageTurn.ts` 把 `hr:<ts>:<seq>` / `hl:…` / `reset:…` 写进 `cacheDir/epd_turn_cmd` → 原生守护线程 `EpdTurnWatcher`（`MainActivity.onCreate` 里 `EpdTurn.startWatcher` 启动，10ms 轮询）→ `runOnUiThread(EpdCmd)` → `EpdTurn.handle` 通过 `DexClassLoader` 加载 `/system/priv-app/YotaDevicesSDK/YotaDevicesSDK.apk` 并反射：`Animation.getAnimationHorizontalRight/Left(activity)`、`Epd.getEpdUpdateParams(decorView)`、`setUpdateType(4)`、`setDithering(1)`、`setCustomAnimation(frames)`、`Epd.setEpdUpdateParams(decorView, params)`；JS 等 `EPD_ARM_DELAY_MS=70ms` 后 `apply()` 切页，等 `EPD_TURN_TOTAL_MS=520ms` 后写 `reset`（`setUpdateType(0)` / `setDithering(0)` / `setCustomAnimation(null)`）。
+- **为什么不用深链**：`Linking.openURL('zhihu--://epd-turn?...')` 会触发 Activity resume 重绘，可能抢在切页前消费掉动画参数（旧页负片、新页无动画）；写缓存文件不经过 Activity 生命周期。
+- **坑**：① 不能加 `<uses-library android:name="com.yotadevices.sdk"/>`（Yota 框架会改变窗口度量，界面被压成 480×853）；② API 25 的 `DexClassLoader` optimizedDirectory 不能传 null（用 cacheDir）；③ `MainActivity` 不能再追加第二个 `onCreate`（dex 校验失败 → 应用打不开），只在原 `onCreate` 的 `invoke-super` 后插一行 `invoke-static {p0}, ...EpdTurn;->startWatcher(Landroid/app/Activity;)V`；④ 新增 smali 构造函数必须写 `.method constructor <init>`（写成 `.method public <init>` 会被归进 virtual，同样 dex 校验失败）；⑤ `if-eqz/if-lez` 方向写反会静默不触发（判空用 `if-eqz`，`File.length()` 用 `cmp-long` 后 `if-lez` 跳过）；⑥ `reset` 要把 `updateType`/`dithering` 还原为 0。
+- **源码与复现**：`native/epdturn/`（`EpdTurn.smali`、`EpdCmd.smali`、`apply_epdturn.py`、`merge_apk.py`）。脚本：apktool 反编译底包 → 拷入两个 smali 并在 `MainActivity.onCreate` 注入启动调用 → 回编 → 只替换 `AndroidManifest.xml`、`classes*.dex`（可选新 bundle）到目标 APK → uber-apk-signer 同签名重签。
+- **方向**：`dir=1`（下一页）→ `hr`（HorizontalRight）；`dir=-1`（上一页）→ `hl`（HorizontalLeft）。
+- **产物**：`zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk`（30,855,428 字节，SHA-256 `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42`；无 debuggable，签名与历史包一致）。
+- **真机验证（YOTA Y3，2026-12-24）**：EPD 屏、动效选「左右翻页」；点右侧翻页 `logcat -s EpdTurn` 依次出现 `hr:…`、`armed hr frames=60`、`reset ok`，页面 2/9 → 3/9；应用冷启动无 FATAL。左侧三级返回规则在 `InlineDetailOverlay` / `app/answer/[id].tsx` 中实现（见 §2 正文阅读表）。
+
 ---
 
 ## 4. 构建方式（无 Android SDK 环境）
@@ -228,7 +242,8 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 
 | 版本 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| **「素笺」只读版（最新）**：内嵌思源宋体 + 素笺版式 + 读完回答进下一个回答 | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk` | 28.9 MiB | `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c` |
+| **「硬件幕布」版（最新，2026-12-24）**：音量键 + Yota EPD 硬件幕布翻页 + 左侧三档返回 | `zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk` | 29.4 MiB | `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42` |
+| 「素笺」只读版：内嵌思源宋体 + 素笺版式 + 读完回答进下一个回答 | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk` | 28.9 MiB | `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c` |
 | 评论框透明版（删占位文案，仍可写评论） | `zhihu-minus-minus-v0.6.1-paged-inkbook-transparent-arm64-v8a.apk` | 21.8 MiB | `e81004de16433713a8087bea6175a177d8a340beeb76739870519b673e6fdc39` |
 | 评论只读版（隐藏底部输入栏与「回复」按钮） | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-arm64-v8a.apk` | 21.8 MiB | `e6b1030b0cf3f28780cfbf29721aeece2984d62197bf4f9e2ae9f61bfd926767` |
 
@@ -239,6 +254,8 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 > 2026-12-18 更新（「素笺」版式 + 内嵌思源宋体 + 读完回答进下一个回答）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk`（30,331,140 字节，SHA-256 `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c`，bundle 从 8.8 MB 增至 19.8 MB；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk)）。
 
 > 2026-12-19 更新（原生音量键翻页，见 §3.7）：`zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk`（30,851,332 字节，SHA-256 `a5e9e40d3725626f8a12f1972ca6c6abad82f805826ad4b98d97f2fe701e9d8c`；在素笺版基础上原生注入 `MainActivity.dispatchKeyEvent`：音量下=点屏幕右侧、音量上=点屏幕左侧，仅在首页 / 阅读器等有翻页区的界面接管；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-eink`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-eink/zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-volkeys-arm64-v8a.apk)）。
+
+> 2026-12-24 更新（硬件幕布翻页 + 左侧三档返回，见 §3.8）：`zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk`（30,855,428 字节，SHA-256 `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42`；在音量键版基础上注入 `native/epdturn`：翻页动效「左右翻页」改为调用 Yota EPD 控制器硬件幕布动画；正文第一页点左侧按「首个回答→回主页 / 其他回答→上一回答最后一页 / 其他页→上一页」三档处理；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-hwwipe`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-hwwipe/zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk)）。
 
 安装提示：
 
@@ -282,3 +299,7 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 | `69f107c` | 文档：水波纹幕布说明与哈希 |
 | `de2d878` | 波浪幕布 / 分条刷新对照（软件复刻水波纹、去掉 native mask）；默认无动画（v14） |
 | `dc730e9` | 保留「波浪幕布」、删除「分条刷新」（设置迁移 v15）；发布最终 APK |
+| `56f6555` | 素笺版式：全站内嵌思源宋体、细墨线题饰、读完回答进入下一个回答 |
+| `397cf83` | 原生音量键翻页（smali 注入 `MainActivity.dispatchKeyEvent`） |
+| `ecdc22f` | 推荐流本地去重曝光写入 + 收藏夹正文整屏分页 |
+| 本次 | 左侧三档返回；翻页动效「左右翻页」改为 Yota EPD 硬件幕布（`native/epdturn`）；README 面向普通用户重写、AGENTS.md 面向 AI 重写 |
