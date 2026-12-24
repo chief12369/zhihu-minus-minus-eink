@@ -24,11 +24,12 @@ export const INK_SERIF_BOLD = 'InkSerifBold';
 
 /**
  * 整屏翻页动效：
+ * - none  ：无动画（默认，硬切）
+ * - wipe  ：左右翻页（点按立即切到新页，整屏负片黑底白字快闪一下清残影再回到新页，约 0.2 秒）
  * - wave  ：波浪幕布（平滑波浪边界：纸白幕布自右向左扫过盖住旧页 → 铺满瞬间换页 → 同方向扫出露出新页）
  * - flash ：墨闪刷新（整屏闪黑，切页藏在全黑瞬间）
- * - none  ：无动画（默认，硬切）
  */
-export type InkTurnMode = 'wave' | 'flash' | 'none';
+export type InkTurnMode = 'wipe' | 'wave' | 'flash' | 'none';
 
 /** 波浪幕布这类「新页揭示」动效的模式判断 */
 export function isInkRevealMode(mode: InkTurnMode): mode is 'wave' {
@@ -46,6 +47,11 @@ export const INK_TURN_MODES: ReadonlyArray<{
     hint: '点按立即硬切（默认，最省电、无残影）',
   },
   {
+    value: 'wipe',
+    label: '左右翻页',
+    hint: 'Yota 墨水屏控制器硬件翻页：竖帘自右向左推进，帘后已是新页负片（黑底白字），整屏反色清残影后再一道竖帘翻回正常白底黑字；上一页方向相反',
+  },
+  {
     value: 'wave',
     label: '波浪幕布',
     hint: '纸白幕布带着平滑的波浪边（压一条墨线）自右向左扫过盖住旧页，铺满瞬间换页、再沿同方向扫出露出新页，约 0.9 秒；上一页方向相反',
@@ -58,5 +64,10 @@ export const INK_TURN_MODES: ReadonlyArray<{
 ];
 
 export function isValidInkTurnMode(value: unknown): value is InkTurnMode {
-  return value === 'wave' || value === 'flash' || value === 'none';
+  return (
+    value === 'wipe' ||
+    value === 'wave' ||
+    value === 'flash' ||
+    value === 'none'
+  );
 }

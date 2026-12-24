@@ -466,11 +466,16 @@ export default function AppearanceSettings() {
               ]}
             >
               {
-                (INK_TURN_MODES.find((m) => m.value === inkTurnMode) ??
-                  INK_TURN_MODES[0]).hint
+                (
+                  INK_TURN_MODES.find((m) => m.value === inkTurnMode) ??
+                  INK_TURN_MODES[0]
+                ).hint
               }
               {'\n'}
-              「波浪幕布」是纯软件复刻水波纹（掌阅原生水波纹是固件级，第三方拿不到）：先由纸白幕布带波浪边扫过盖住旧页，铺满那一刻换页，再沿同方向扫出露出新页；「墨闪刷新」会整屏闪黑一下顺带清残影；默认「无动画」最省电。
+              默认「无动画」最省电；「左右翻页」调用 Yota
+              墨水屏控制器的硬件幕布动画（竖帘推进 → 负片清屏 → 正色显影），仅在
+              Yota
+              墨水屏设备上生效，其他设备上等同无动画；「波浪幕布」是纸白幕布带波浪边盖住旧页再扫出；「墨闪刷新」整屏闪黑一下顺带清残影。
             </Text>
           </RNView>
         </Section>

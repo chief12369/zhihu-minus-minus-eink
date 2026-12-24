@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import React, {
   useCallback,
   useEffect,
@@ -13,15 +14,13 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import RenderHtml, { defaultSystemFonts } from 'react-native-render-html';
 import { GestureDetector } from 'react-native-gesture-handler';
-import { useRouter } from 'expo-router';
-import { useThemeColor } from '@/components/Themed';
-import { useColorScheme } from '@/components/useColorScheme';
+import RenderHtml, { defaultSystemFonts } from 'react-native-render-html';
 import { ImagePreviewModal } from '@/components/ImagePreviewModal';
 import { InkPageNo } from '@/components/InkOrnament';
 import { InkRevealCurtain } from '@/components/InkRevealCurtain';
-import { renderers as zhihuRenderers } from '@/features/rich-content/components/ZhihuContent';
+import { useThemeColor } from '@/components/Themed';
+import { useColorScheme } from '@/components/useColorScheme';
 import {
   INK,
   INK_MUTED,
@@ -31,21 +30,22 @@ import {
   INK_TEXT,
   PAPER,
 } from '@/constants/inkTheme';
+import { renderers as zhihuRenderers } from '@/features/rich-content/components/ZhihuContent';
 import { useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import { extractZhihuRedirectTarget, parseZhihuUrl } from '@/utils/url';
 import type { ZhihuSegmentInfo } from '@/types/zhihu';
 import {
   addHtmlClass,
+  type HtmlPiece,
   markTopLevelPiece,
   mergePChunks,
   rawTextLength,
   splitHtmlSentenceChunks,
   splitTopLevelHtml,
   topLevelTags,
-  type HtmlPiece,
 } from '@/utils/pagedHtmlSplit';
+import { extractZhihuRedirectTarget, parseZhihuUrl } from '@/utils/url';
 
 const H_PADDING = 22;
 /** 页脚页码区高度（dp）：正文排版时预留，避免最后一行压到页码 */
@@ -153,6 +153,8 @@ export interface PagedZhihuReaderProps {
   onExitPrev?: () => void;
   onExitNext?: () => void;
   onPageChange?: (index: number, total: number) => void;
+  /** 内容排版就绪后是否直接打开最后一页（从下一个回答退回上一个回答时用） */
+  startAtLast?: boolean;
   /** 是否允许选字（默认关闭，避免点按翻页时误触发选词高亮） */
   selectable?: boolean;
 }
@@ -175,6 +177,7 @@ export function PagedZhihuReader({
   onExitPrev,
   onExitNext,
   onPageChange,
+  startAtLast = false,
   selectable = false,
 }: PagedZhihuReaderProps) {
   const router = useRouter();
@@ -226,6 +229,10 @@ export function PagedZhihuReader({
   const sigRef = useRef('');
   const indexRef = useRef(0);
   indexRef.current = index;
+  const startAtLastRef = useRef(startAtLast);
+  startAtLastRef.current = startAtLast;
+  /** 已经为哪个 contentKey 应用过「落在最后一页」，避免重排/重渲染时反复跳页 */
+  const startAppliedKeyRef = useRef<string | null>(null);
 
   const contentWidth = Math.max(1, container.w - H_PADDING * 2);
 
@@ -237,6 +244,7 @@ export function PagedZhihuReader({
     roundsRef.current = 0;
     sigRef.current = '';
     heightsRef.current = {};
+    startAppliedKeyRef.current = null;
     setHeights({});
     setPieces(splitTopLevelHtml(content || ''));
     setPages([]);
@@ -244,6 +252,18 @@ export function PagedZhihuReader({
     setIndex(0);
     setMeasureRound((r) => r + 1);
   }, [contentKey, content]);
+
+  // 从下一个回答退回上一个回答时：排版完成后直接落在最后一页
+  useEffect(() => {
+    if (!startAtLast || !ready || pages.length === 0) return;
+    if (startAppliedKeyRef.current === contentKey) return;
+    startAppliedKeyRef.current = contentKey;
+    const last = pages.length - 1;
+    if (last > 0) {
+      indexRef.current = last;
+      setIndex(last);
+    }
+  }, [contentKey, pages.length, ready, startAtLast]);
 
   const reportHeight = useCallback((key: string, h: number) => {
     if (!Number.isFinite(h)) return;
@@ -506,9 +526,7 @@ export function PagedZhihuReader({
         if (!mkey) return inner as any;
         return (
           <View
-            onLayout={(e) =>
-              reportHeight(mkey, e.nativeEvent.layout.height)
-            }
+            onLayout={(e) => reportHeight(mkey, e.nativeEvent.layout.height)}
           >
             {inner}
           </View>
@@ -544,8 +562,7 @@ export function PagedZhihuReader({
       pieces.forEach((piece, pi) => {
         const h = heights[piece.key] ?? 0;
         const isSplittableP =
-          /^<p[\s>]/i.test(piece.html.trim()) &&
-          !isComplexPiece(piece.html);
+          /^<p[\s>]/i.test(piece.html.trim()) && !isComplexPiece(piece.html);
         if (isSplittableP && h > splitThreshold) {
           const rawLen = rawTextLength(piece.html);
           if (rawLen < 24) {
@@ -565,18 +582,12 @@ export function PagedZhihuReader({
           }
           // 末尾残余太少（几个字）就并回前一块，避免下一页开头出现孤零零一两个字
           const lastLen = rawTextLength(chunks[chunks.length - 1]);
-          if (
-            chunks.length > 2 &&
-            lastLen < Math.max(10, per * 0.3)
-          ) {
+          if (chunks.length > 2 && lastLen < Math.max(10, per * 0.3)) {
             const merged = mergePChunks(
               chunks[chunks.length - 2],
               chunks[chunks.length - 1],
             );
-            chunks = [
-              ...chunks.slice(0, chunks.length - 2),
-              merged,
-            ];
+            chunks = [...chunks.slice(0, chunks.length - 2), merged];
           }
           changed = true;
           const flow = piece.flow || piece.key;
@@ -584,9 +595,7 @@ export function PagedZhihuReader({
           chunks.forEach((chunk, ci) => {
             const isLast = ci === chunks.length - 1;
             const html =
-              !isLast || wasCont
-                ? addHtmlClass(chunk, 'flow-chunk')
-                : chunk;
+              !isLast || wasCont ? addHtmlClass(chunk, 'flow-chunk') : chunk;
             next.push({
               key: `${piece.key}-c${round}-${pi}-${ci}`,
               html,
@@ -670,10 +679,7 @@ export function PagedZhihuReader({
 
   useEffect(() => {
     if (pages.length > 0) {
-      onPageChange?.(
-        Math.min(index, pages.length - 1),
-        pages.length,
-      );
+      onPageChange?.(Math.min(index, pages.length - 1), pages.length);
     }
   }, [index, onPageChange, pages.length]);
 
@@ -712,9 +718,7 @@ export function PagedZhihuReader({
   });
 
   const handleLayout = useCallback(
-    (event: {
-      nativeEvent: { layout: { width: number; height: number } };
-    }) => {
+    (event: { nativeEvent: { layout: { width: number; height: number } } }) => {
       const { width, height } = event.nativeEvent.layout;
       setContainer((prev) =>
         Math.abs(prev.w - width) < 0.5 && Math.abs(prev.h - height) < 0.5
@@ -725,14 +729,17 @@ export function PagedZhihuReader({
     [],
   );
 
-  const resolveNode = useCallback((b: PackedBlock) => {
-    if (b.kind === 'html') {
-      return <HtmlBlockView html={b.html || ''} cfg={cfg} />;
-    }
-    const list =
-      b.kind === 'leading' ? leadingRef.current : trailingRef.current;
-    return <View>{list?.[b.index ?? 0] ?? null}</View>;
-  }, [cfg]);
+  const resolveNode = useCallback(
+    (b: PackedBlock) => {
+      if (b.kind === 'html') {
+        return <HtmlBlockView html={b.html || ''} cfg={cfg} />;
+      }
+      const list =
+        b.kind === 'leading' ? leadingRef.current : trailingRef.current;
+      return <View>{list?.[b.index ?? 0] ?? null}</View>;
+    },
+    [cfg],
+  );
 
   const renderPageBlocks = useCallback(
     (pageBlocks: PackedBlock[]) => {

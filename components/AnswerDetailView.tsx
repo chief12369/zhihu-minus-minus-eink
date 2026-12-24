@@ -38,6 +38,8 @@ interface AnswerDetailViewProps {
   /** 内嵌阅读：第一页再往前 / 最后一页再往后 */
   onExitPrev?: () => void;
   onExitNext?: () => void;
+  /** 从下一个回答退回时直接落在最后一页 */
+  startAtLast?: boolean;
 }
 
 export const AnswerDetailView = ({
@@ -49,6 +51,7 @@ export const AnswerDetailView = ({
   onSwitchAnswer,
   onExitPrev,
   onExitNext,
+  startAtLast = false,
 }: AnswerDetailViewProps) => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -312,8 +315,7 @@ export const AnswerDetailView = ({
               正在斟酌文字...喵
             </Text>
           </View>
-        ) : (isError || (error as any)?.response?.status === 404) &&
-          !answer ? (
+        ) : (isError || (error as any)?.response?.status === 404) && !answer ? (
           <View className="flex-1 justify-center items-center px-6 bg-transparent">
             <Ionicons name="compass-outline" size={48} color={secondaryColor} />
             <Text className="text-base font-bold mt-4 mb-2 text-foreground dark:text-foreground-dark">
@@ -348,6 +350,7 @@ export const AnswerDetailView = ({
             onSwitchAnswer={onSwitchAnswer}
             onExitPrev={onExitPrev}
             onExitNext={onExitNext}
+            startAtLast={startAtLast}
           />
         )}
       </View>

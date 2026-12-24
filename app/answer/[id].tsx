@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import PagerView from 'react-native-pager-view';
 import Reanimated, {
@@ -121,6 +121,10 @@ export default function AnswerDetailScreen() {
   const pagerRef = useRef<PagerView>(null);
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
+  // 看过的回答栈：非首个回答的第一页点屏幕左侧时退回上一个看过的回答
+  const historyRef = useRef<string[]>([]);
+  // 程序化翻页（回退 / 左右滑切换）时不要把“后退”再压进栈
+  const suppressHistoryRef = useRef(false);
   const [isSharing, setIsSharing] = useState(false);
   const [shareData, setShareData] = useState<{
     id: string;
@@ -158,6 +162,26 @@ export default function AnswerDetailScreen() {
   const pagerKey = `pager-${questionId}-${pagerReady ? 'ready' : 'pending'}`;
 
   const currentId = answerIds[currentPage];
+
+  // 回答正文第一页再点屏幕左侧：
+  // - 首个回答（路由进入时的那条）→ 退出详情页（回到主页/收藏夹/问题页）
+  // - 其余回答 → 退回上一个看过的回答
+  const handleExitPrev = useCallback(() => {
+    if (!currentId || currentId === initialId) {
+      router.back();
+      return;
+    }
+    const prevId = historyRef.current.pop();
+    if (prevId && prevId !== currentId) {
+      const prevIndex = answerIds.indexOf(prevId);
+      if (prevIndex >= 0) {
+        suppressHistoryRef.current = true;
+        pagerRef.current?.setPageWithoutAnimation(prevIndex);
+        return;
+      }
+    }
+    router.back();
+  }, [answerIds, currentId, initialId, router]);
 
   useEffect(() => {
     if (!pagerReady) return;
@@ -313,6 +337,13 @@ export default function AnswerDetailScreen() {
         offscreenPageLimit={1}
         onPageSelected={(e) => {
           const newIndex = e.nativeEvent.position;
+          const prevId = answerIds[currentPageRef.current];
+          const nextId = answerIds[newIndex];
+          if (suppressHistoryRef.current) {
+            suppressHistoryRef.current = false;
+          } else if (prevId && nextId && prevId !== nextId) {
+            historyRef.current.push(prevId);
+          }
           currentPageRef.current = newIndex;
           setCurrentPage(newIndex);
           const newId = answerIds[newIndex];
@@ -354,8 +385,12 @@ export default function AnswerDetailScreen() {
                   if (hasNextPage && !isFetchingNextPage) fetchNextPage();
                   return;
                 }
+                const prevId = answerIds[currentPageRef.current];
+                if (prevId) historyRef.current.push(prevId);
+                suppressHistoryRef.current = true;
                 pagerRef.current?.setPageWithoutAnimation(next);
               }}
+              onExitPrev={handleExitPrev}
               onScroll={(y) => {
                 scrollPositions.current[aid] = y;
                 if (index === currentPage) {

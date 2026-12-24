@@ -2,10 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { colors } from '@/constants/designTokens';
-import {
-  isValidInkTurnMode,
-  type InkTurnMode,
-} from '@/constants/inkTheme';
+import { type InkTurnMode, isValidInkTurnMode } from '@/constants/inkTheme';
 import type {
   ReadingBackground,
   SurfaceStyle,
@@ -134,7 +131,7 @@ export interface AppSettings {
   /** 推荐请求的 ad_interval 值 */
   recommendRequestAdInterval: number;
 
-  /** 墨水屏整屏翻页动效：波浪幕布 / 墨闪刷新 / 无动画（默认） */
+  /** 墨水屏整屏翻页动效：无动画（默认）/ 左右翻页 / 波浪幕布 / 墨闪刷新 */
   inkTurnMode: InkTurnMode;
 
   // —— 本地内容过滤（见 utils/feedFilter.ts）——
@@ -280,7 +277,7 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: 'zhihu-settings-storage',
       storage: createJSONStorage(() => settingsStorage),
-      version: 15,
+      version: 17,
       migrate: (rawPersistedState: unknown, version: number) => {
         const persistedState =
           normalizePersistedSettingsState(rawPersistedState);
@@ -393,6 +390,22 @@ export const useSettingsStore = create<SettingsState>()(
           }
           if (persistedState.inkTurnMode === 'ripple') {
             persistedState.inkTurnMode = 'wave';
+          }
+        }
+
+        if (version < 16) {
+          // 新增「左右翻页」（YotaPaper 风格横向扫页）并设为默认：
+          // 老存档若仍停在旧的默认「无动画」，升级后切到新动效（设置里可随时改回）
+          if (persistedState.inkTurnMode === 'none') {
+            persistedState.inkTurnMode = 'wipe';
+          }
+        }
+
+        if (version < 17) {
+          // 翻页动效默认改回「无动画」：撤销 v16 自动切到 wipe 的改动；
+          // 想用「左右翻页」可在 设置 → 外观 → 墨水屏翻页 手动选择
+          if (persistedState.inkTurnMode === 'wipe') {
+            persistedState.inkTurnMode = 'none';
           }
         }
 

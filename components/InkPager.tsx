@@ -1,4 +1,5 @@
-import React, {
+import type React from 'react';
+import {
   forwardRef,
   useCallback,
   useEffect,
@@ -295,6 +296,7 @@ function InkPagerInner<T>(
           );
         })}
 
+        {/* 左右翻页：新页随墨线逐帧扫入 */}
         {/* 波浪幕布：纸面幕布扫过整屏，换页藏在纸面铺满的一刻 */}
         {turn != null ? (
           <InkRevealCurtain
@@ -348,10 +350,7 @@ function InkPagerInner<T>(
             accessibilityLabel="展开全文"
             accessibilityRole="button"
             onPress={() => onCenterPress(indexRef.current)}
-            style={[
-              styles.expandZone,
-              { bottom: tapZoneBottomInset + 2 },
-            ]}
+            style={[styles.expandZone, { bottom: tapZoneBottomInset + 2 }]}
           />
         ) : null}
         {isRefreshing ? (
@@ -367,7 +366,9 @@ function InkPagerInner<T>(
   );
 }
 
-export const InkPager = forwardRef(InkPagerInner) as unknown as InkPagerComponent;
+export const InkPager = forwardRef(
+  InkPagerInner,
+) as unknown as InkPagerComponent;
 
 const styles = StyleSheet.create({
   container: {

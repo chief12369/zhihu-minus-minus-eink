@@ -88,50 +88,42 @@ export function usePagingGesture(params: {
   const useHorizontal = Boolean(params.onHorizontalFlip);
 
   return useMemo(() => {
-    let pan: GestureType | ComposedGesture;
+    const verticalPan = Gesture.Pan()
+      .enabled(params.enabled)
+      .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
+      .failOffsetX(
+        useHorizontal ? [-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP] : [-24, 24],
+      )
+      .runOnJS(true)
+      .onEnd((event) => {
+        const dy = event.translationY;
+        const vy = event.velocityY;
+        if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
+          onFlipRef.current(1);
+        } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
+          onFlipRef.current(-1);
+        }
+      });
+
+    let pan: GestureType | ComposedGesture = verticalPan;
     if (useHorizontal) {
-      // 同时支持上下翻屏与左右切换：按手指主要移动方向判定，避免斜向误触
-      pan = Gesture.Pan()
+      // 左右滑动单独成一个 Pan，并让纵向 Pan 在横向先动时失败：
+      // 两个方向互不抢手势，左滑 / 右滑切换回答，上滑 / 下滑翻页
+      const horizontalPan = Gesture.Pan()
         .enabled(params.enabled)
         .activeOffsetX([-HSWIPE_ACTIVATE_DP, HSWIPE_ACTIVATE_DP])
-        .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
+        .failOffsetY([-HSWIPE_ACTIVATE_DP, HSWIPE_ACTIVATE_DP])
         .runOnJS(true)
         .onEnd((event) => {
           const dx = event.translationX;
-          const dy = event.translationY;
-          const adx = Math.abs(dx);
-          const ady = Math.abs(dy);
-          if (adx > ady) {
-            const vx = event.velocityX;
-            if (dx <= -HSWIPE_DISTANCE_DP || vx <= -HSWIPE_VELOCITY) {
-              onHorizontalRef.current?.(1);
-            } else if (dx >= HSWIPE_DISTANCE_DP || vx >= HSWIPE_VELOCITY) {
-              onHorizontalRef.current?.(-1);
-            }
-            return;
-          }
-          const vy = event.velocityY;
-          if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
-            onFlipRef.current(1);
-          } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
-            onFlipRef.current(-1);
+          const vx = event.velocityX;
+          if (dx <= -HSWIPE_DISTANCE_DP || vx <= -HSWIPE_VELOCITY) {
+            onHorizontalRef.current?.(1);
+          } else if (dx >= HSWIPE_DISTANCE_DP || vx >= HSWIPE_VELOCITY) {
+            onHorizontalRef.current?.(-1);
           }
         });
-    } else {
-      pan = Gesture.Pan()
-        .enabled(params.enabled)
-        .activeOffsetY([-SWIPE_ACTIVATE_DP, SWIPE_ACTIVATE_DP])
-        .failOffsetX([-24, 24])
-        .runOnJS(true)
-        .onEnd((event) => {
-          const dy = event.translationY;
-          const vy = event.velocityY;
-          if (dy <= -SWIPE_DISTANCE_DP || vy <= -SWIPE_VELOCITY) {
-            onFlipRef.current(1);
-          } else if (dy >= SWIPE_DISTANCE_DP || vy >= SWIPE_VELOCITY) {
-            onFlipRef.current(-1);
-          }
-        });
+      pan = Gesture.Race(horizontalPan, verticalPan);
     }
 
     if (!useTap) return pan;
@@ -184,7 +176,9 @@ export function useScrollViewPaging<
     offset: 0,
   });
 
-  const overlapLinesRef = useRef(options?.overlapLines ?? DEFAULT_OVERLAP_LINES);
+  const overlapLinesRef = useRef(
+    options?.overlapLines ?? DEFAULT_OVERLAP_LINES,
+  );
   overlapLinesRef.current = options?.overlapLines ?? DEFAULT_OVERLAP_LINES;
 
   const flip = useCallback(
@@ -258,9 +252,7 @@ export function useScrollViewPaging<
     () => ({
       scrollEnabled: false,
       scrollEventThrottle: 16,
-      onScroll: (event: {
-        nativeEvent: { contentOffset: { y: number } };
-      }) => {
+      onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
         syncOffset(event.nativeEvent.contentOffset.y);
       },
       onLayout: (event: LayoutChangeEvent) => {
@@ -275,7 +267,7 @@ export function useScrollViewPaging<
         if (metrics.current.offset > max) metrics.current.offset = max;
       },
     }),
-    [],
+    [syncOffset],
   );
 
   return { ref, gesture, scrollProps, flip, syncOffset };

@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
-import { type InkTurnMode } from '@/constants/inkTheme';
+import type { InkTurnMode } from '@/constants/inkTheme';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import {
+  armEpdPageTurn,
+  EPD_ARM_DELAY_MS,
+  EPD_TURN_TOTAL_MS,
+  resetEpdPageTurn,
+} from '@/utils/epdPageTurn';
 
 /** 墨闪刷新：变黑 → 切页 → 退黑 */
 export const INK_FLASH_IN_MS = 70;
@@ -13,6 +19,7 @@ export const INK_FLASH_OUT_MS = 140;
  */
 export const INK_REVEAL_STEP_MS = 90;
 export const INK_REVEAL_STEPS = 5;
+/** 左右翻页的硬件幕布动画参数见 utils/epdPageTurn（由原生 EPD 控制器播放全屏翻页动画） */
 
 export interface InkTurnState {
   /** 正在被翻走的旧页（当前 index） */
@@ -27,12 +34,16 @@ export interface InkTurnState {
 
 /**
  * 墨水屏整屏翻页过渡：
+ * - wipe ：左右翻页（Yota EPD 硬件幕布动画，见 utils/epdPageTurn）。
+ *   先让原生给根视图挂上 EPD 动画帧并切到高画质模式，稍后立即把整页切到新页：
+ *   新页的第一次整屏刷新由 EPD 控制器执行——竖帘分区推进（帘后已是新页负片）→
+ *   整屏反色清残影 → 第二道竖帘翻回正色；页面内容不跟帘子移动，全屏（含页眉/导航）。
  * - wave ：纸白色幕布扫过整屏（见 InkRevealCurtain）。
  *   progress 0 → 1 纸面扫入盖满旧页，此刻把 index 切到新页（切换藏在纸面下）；
  *   再 1 → 0 纸面沿同方向扫出，新页被逐步露出来。旧页 / 新页本身都是普通页面，
  *   不需要复制内容、不裁剪页面、也不跟手。
  * - flash：整屏黑幕迅速压上 → 全黑瞬间切换页码 → 黑幕退去。
- * - none ：直接切换（默认）。
+ * - none ：直接切换。
  *
  * 使用方在真正改页码的地方调用 begin(from, to, dir, apply)，apply 里更新 index。
  */
@@ -53,6 +64,8 @@ export function useInkPageTurn(width: number) {
   const tokenRef = useRef(0);
   const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  /** 原生 EPD 动画参数是否处于挂载状态（中止/结束时需要发 reset 还原） */
+  const epdArmedRef = useRef(false);
 
   const clearTimer = useCallback(() => {
     if (stepTimerRef.current) {
@@ -67,6 +80,10 @@ export function useInkPageTurn(width: number) {
     clearTimer();
     flashAnimRef.current?.stop();
     flashAnimRef.current = null;
+    if (epdArmedRef.current) {
+      epdArmedRef.current = false;
+      resetEpdPageTurn();
+    }
     flash.stopAnimation();
     flash.setValue(0);
     progress.stopAnimation();
@@ -111,6 +128,40 @@ export function useInkPageTurn(width: number) {
           fadeOut.start(({ finished: done }) => {
             if (done) busyRef.current = false;
           });
+        });
+        return;
+      }
+
+      // 左右翻页：Yota EPD 硬件幕布动画
+      // 1) 先让原生给根视图挂上动画帧（竖帘推进 + 负片清屏 + 正色显影）并切到高画质；
+      // 2) 稍等原生收到后再切页，使新页第一帧整屏刷新由 EPD 控制器按动画参数播放；
+      // 3) 动画时长结束后还原更新参数，避免后续普通刷新再次触发幕布动画。
+      if (m === 'wipe') {
+        const token = tokenRef.current + 1;
+        tokenRef.current = token;
+        clearTimer();
+        flashAnimRef.current?.stop();
+        flashAnimRef.current = null;
+        flash.stopAnimation();
+        flash.setValue(0);
+        progress.stopAnimation();
+        progress.setValue(0);
+        epdArmedRef.current = true;
+        // 原生守护线程轮询命令文件给根视图挂上动画参数（不走 Activity 深链，避免 resume 重绘抢走动画）
+        void armEpdPageTurn(dir).then(() => {
+          if (tokenRef.current !== token) return;
+          stepTimerRef.current = setTimeout(() => {
+            stepTimerRef.current = null;
+            if (tokenRef.current !== token) return;
+            apply();
+            stepTimerRef.current = setTimeout(() => {
+              stepTimerRef.current = null;
+              if (tokenRef.current !== token) return;
+              epdArmedRef.current = false;
+              resetEpdPageTurn();
+              busyRef.current = false;
+            }, EPD_TURN_TOTAL_MS);
+          }, EPD_ARM_DELAY_MS);
         });
         return;
       }

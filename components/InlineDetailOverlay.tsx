@@ -51,7 +51,33 @@ export function InlineDetailOverlay({
   const [activeId, setActiveId] = useState(target.id);
   // 读完回答后等待「下一个回答」加载的标记：页数据到了会自动切过去
   const pendingNextRef = React.useRef(false);
+  // 阅读过的回答栈：在非首个回答的第一页按屏幕左侧时，先逐个退回上一个看过的回答；
+  // 退回到首页打开时的首个回答后，再按左侧才回到主页（关闭内嵌详情）
+  const activeIdRef = React.useRef(target.id);
+  activeIdRef.current = activeId;
+  const historyRef = React.useRef<string[]>([]);
+  // 本次切换是否要落在最后一页：只有「其他回答首页点左侧退回上一个回答」时为 true
+  const [startAtLast, setStartAtLast] = useState(false);
+
+  /** 切到同一问题的另一个回答，并把当前回答压入返回栈 */
+  const switchToAnswer = useCallback((nextId: string) => {
+    const cur = activeIdRef.current;
+    if (!nextId || nextId === cur) return;
+    if (!historyRef.current.includes(cur)) {
+      historyRef.current.push(cur);
+    } else {
+      historyRef.current = historyRef.current.filter((id) => id !== cur);
+      historyRef.current.push(cur);
+    }
+    activeIdRef.current = nextId;
+    setStartAtLast(false);
+    setActiveId(nextId);
+  }, []);
+
   useEffect(() => {
+    activeIdRef.current = target.id;
+    historyRef.current = [];
+    setStartAtLast(false);
     setActiveId(target.id);
     pendingNextRef.current = false;
   }, [target.id]);
@@ -110,7 +136,7 @@ export function InlineDetailOverlay({
     const index = answerIds.indexOf(activeId);
     if (index >= 0 && index + 1 < answerIds.length) {
       pendingNextRef.current = false;
-      setActiveId(answerIds[index + 1]);
+      switchToAnswer(answerIds[index + 1]);
       return true;
     }
     // 列表还没加载完，或者还有下一页回答：等数据到了自动切
@@ -128,6 +154,7 @@ export function InlineDetailOverlay({
     hasNextPage,
     isFetchingNextPage,
     questionId,
+    switchToAnswer,
   ]);
 
   // 正在等下一个回答：数据一到就切过去；若加载完确认没有更多回答，则退回列表
@@ -136,7 +163,7 @@ export function InlineDetailOverlay({
     const index = answerIds.indexOf(activeId);
     if (index >= 0 && index + 1 < answerIds.length) {
       pendingNextRef.current = false;
-      setActiveId(answerIds[index + 1]);
+      switchToAnswer(answerIds[index + 1]);
       return;
     }
     if (!answersLoading && !isFetchingNextPage && !hasNextPage) {
@@ -150,6 +177,7 @@ export function InlineDetailOverlay({
     hasNextPage,
     isFetchingNextPage,
     onExitNext,
+    switchToAnswer,
   ]);
 
   const handleSwitchAnswer = useCallback(
@@ -160,10 +188,30 @@ export function InlineDetailOverlay({
       }
       const index = answerIds.indexOf(activeId);
       if (index <= 0) return;
-      setActiveId(answerIds[index - 1]);
+      switchToAnswer(answerIds[index - 1]);
     },
-    [activeId, answerIds, goNextAnswer],
+    [activeId, answerIds, goNextAnswer, switchToAnswer],
   );
+
+  // 第一页再点屏幕左侧：
+  // - 首个回答（从主页点进来的那条）→ 关闭内嵌详情，回到主页原来的位置
+  // - 其余回答 → 退回上一个看过的回答，并直接落在它的最后一页
+  const handleExitPrev = useCallback(() => {
+    const cur = activeIdRef.current;
+    if (cur === target.id) {
+      onClose();
+      return;
+    }
+    const prev = historyRef.current.pop();
+    if (prev && prev !== cur) {
+      pendingNextRef.current = false;
+      activeIdRef.current = prev;
+      setStartAtLast(true);
+      setActiveId(prev);
+      return;
+    }
+    onClose();
+  }, [onClose, target.id]);
 
   // 读到这个回答的最后一页再点屏幕右侧：先进入同一问题的下一个回答，
   // 只有已经是该问题最后一个回答时才退回列表、翻到下一张卡片
@@ -218,8 +266,9 @@ export function InlineDetailOverlay({
         initialTitle={target.title}
         isFocused
         onSwitchAnswer={handleSwitchAnswer}
-        onExitPrev={onClose}
+        onExitPrev={handleExitPrev}
         onExitNext={handleExitNext}
+        startAtLast={startAtLast}
       />
 
       {/* 墨刊式页眉：返回 + 问题标题，底部一道墨线 */}

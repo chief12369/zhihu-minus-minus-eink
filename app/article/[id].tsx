@@ -476,6 +476,7 @@ export default function ArticleDetail() {
           type="article"
           leading={leadingBlocks}
           trailing={trailingBlocks}
+          onExitPrev={() => router.back()}
         />
       </View>
 
