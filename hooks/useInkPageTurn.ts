@@ -4,8 +4,10 @@ import type { InkTurnMode } from '@/constants/inkTheme';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {
   armEpdPageTurn,
-  EPD_ARM_DELAY_MS,
+  EPD_NATIVE_AUTO_RESET_MS,
+  EPD_RENDER_SETTLE_MS,
   EPD_TURN_TOTAL_MS,
+  type EpdTurnAnim,
   resetEpdPageTurn,
 } from '@/utils/epdPageTurn';
 
@@ -32,12 +34,18 @@ export interface InkTurnState {
   phase: 'in' | 'out';
 }
 
+export interface InkTurnOptions {
+  /** 覆盖硬件动画方向/样式：hr 下一页、hl 上一页、hc 两侧向中间合拢 */
+  anim?: EpdTurnAnim;
+}
+
 /**
  * 墨水屏整屏翻页过渡：
  * - wipe ：左右翻页（Yota EPD 硬件幕布动画，见 utils/epdPageTurn）。
- *   先让原生给根视图挂上 EPD 动画帧并切到高画质模式，稍后立即把整页切到新页：
- *   新页的第一次整屏刷新由 EPD 控制器执行——竖帘分区推进（帘后已是新页负片）→
- *   整屏反色清残影 → 第二道竖帘翻回正色；页面内容不跟帘子移动，全屏（含页眉/导航）。
+ *   先 apply() 切到新页，等新页真正画上屏幕后再让原生挂 EPD 动画帧并 invalidate：
+ *   动画播在已经显示的新页上——竖帘分区推进（帘后新页负片）→ 整屏反色清残影 →
+ *   第二道竖帘翻回正色；页面内容不跟帘子移动，全屏（含页眉/导航）。
+ *   这样不会出现「先黑屏（旧页被动画刷新）再硬切到新页」的错位，也不会一次翻页播两遍。
  * - wave ：纸白色幕布扫过整屏（见 InkRevealCurtain）。
  *   progress 0 → 1 纸面扫入盖满旧页，此刻把 index 切到新页（切换藏在纸面下）；
  *   再 1 → 0 纸面沿同方向扫出，新页被逐步露出来。旧页 / 新页本身都是普通页面，
@@ -93,8 +101,70 @@ export function useInkPageTurn(width: number) {
     setTurn(null);
   }, [clearTimer, flash, progress]);
 
+  /**
+   * 左右翻页（硬件幕布）统一流程：先切页 / 先让新内容上场，再播一次动画。
+   * apply 可省略（内容已经由调用方切好，例如切换回答后新回答就绪时）。
+   */
+  const runWipe = useCallback(
+    (
+      anim: EpdTurnAnim,
+      apply: (() => void) | undefined,
+      settleMs: number,
+    ): boolean => {
+      if (busyRef.current) return false;
+      busyRef.current = true;
+      const token = tokenRef.current + 1;
+      tokenRef.current = token;
+      clearTimer();
+      flashAnimRef.current?.stop();
+      flashAnimRef.current = null;
+      flash.stopAnimation();
+      flash.setValue(0);
+      progress.stopAnimation();
+      progress.setValue(0);
+
+      // ① 先到下一页：立即改内容，让新页先渲染
+      apply?.();
+
+      // ② 等新页画上屏幕（含布局/二次渲染），再挂动画并触发整屏刷新：
+      //    动画看到的就是新页内容，不会先把旧页刷成负片再硬切。
+      stepTimerRef.current = setTimeout(() => {
+        stepTimerRef.current = null;
+        if (tokenRef.current !== token) return;
+        epdArmedRef.current = true;
+        void armEpdPageTurn(anim).then(() => {
+          if (tokenRef.current !== token) return;
+          // ③ 原生在 EPD_NATIVE_AUTO_RESET_MS 后自动复位参数（单次生效）；
+          //    这里同步兜底发 reset，并继续锁住翻页直到动画播完。
+          stepTimerRef.current = setTimeout(() => {
+            stepTimerRef.current = null;
+            if (tokenRef.current !== token) return;
+            resetEpdPageTurn();
+            stepTimerRef.current = setTimeout(
+              () => {
+                stepTimerRef.current = null;
+                if (tokenRef.current !== token) return;
+                epdArmedRef.current = false;
+                busyRef.current = false;
+              },
+              Math.max(0, EPD_TURN_TOTAL_MS - EPD_NATIVE_AUTO_RESET_MS),
+            );
+          }, EPD_NATIVE_AUTO_RESET_MS);
+        });
+      }, settleMs);
+      return true;
+    },
+    [clearTimer, flash, progress],
+  );
+
   const begin = useCallback(
-    (from: number, to: number, dir: 1 | -1, apply: () => void) => {
+    (
+      from: number,
+      to: number,
+      dir: 1 | -1,
+      apply: () => void,
+      options?: InkTurnOptions,
+    ) => {
       const m = modeRef.current;
       if (m === 'none' || widthRef.current <= 0 || from === to) {
         apply();
@@ -102,6 +172,13 @@ export function useInkPageTurn(width: number) {
       }
       // 动画进行中忽略新的翻页，避免半途叠加
       if (busyRef.current) return;
+
+      if (m === 'wipe') {
+        const anim: EpdTurnAnim = options?.anim ?? (dir === 1 ? 'hr' : 'hl');
+        runWipe(anim, apply, EPD_RENDER_SETTLE_MS);
+        return;
+      }
+
       busyRef.current = true;
 
       if (m === 'flash') {
@@ -128,40 +205,6 @@ export function useInkPageTurn(width: number) {
           fadeOut.start(({ finished: done }) => {
             if (done) busyRef.current = false;
           });
-        });
-        return;
-      }
-
-      // 左右翻页：Yota EPD 硬件幕布动画
-      // 1) 先让原生给根视图挂上动画帧（竖帘推进 + 负片清屏 + 正色显影）并切到高画质；
-      // 2) 稍等原生收到后再切页，使新页第一帧整屏刷新由 EPD 控制器按动画参数播放；
-      // 3) 动画时长结束后还原更新参数，避免后续普通刷新再次触发幕布动画。
-      if (m === 'wipe') {
-        const token = tokenRef.current + 1;
-        tokenRef.current = token;
-        clearTimer();
-        flashAnimRef.current?.stop();
-        flashAnimRef.current = null;
-        flash.stopAnimation();
-        flash.setValue(0);
-        progress.stopAnimation();
-        progress.setValue(0);
-        epdArmedRef.current = true;
-        // 原生守护线程轮询命令文件给根视图挂上动画参数（不走 Activity 深链，避免 resume 重绘抢走动画）
-        void armEpdPageTurn(dir).then(() => {
-          if (tokenRef.current !== token) return;
-          stepTimerRef.current = setTimeout(() => {
-            stepTimerRef.current = null;
-            if (tokenRef.current !== token) return;
-            apply();
-            stepTimerRef.current = setTimeout(() => {
-              stepTimerRef.current = null;
-              if (tokenRef.current !== token) return;
-              epdArmedRef.current = false;
-              resetEpdPageTurn();
-              busyRef.current = false;
-            }, EPD_TURN_TOTAL_MS);
-          }, EPD_ARM_DELAY_MS);
         });
         return;
       }
@@ -210,14 +253,32 @@ export function useInkPageTurn(width: number) {
       };
       stepTimerRef.current = setTimeout(tick, INK_REVEAL_STEP_MS);
     },
-    [clearTimer, flash, progress],
+    [clearTimer, flash, progress, runWipe],
   );
 
-  // 卸载时停掉动画 / 定时器
+  /**
+   * 在已经切换好的新内容上单独播一次硬件翻页动画（例如正文切到下一个回答后）。
+   * 只在「左右翻页」模式且当前没有动画时生效；返回是否已安排播放。
+   */
+  const playTurn = useCallback(
+    (anim: EpdTurnAnim): boolean => {
+      if (modeRef.current !== 'wipe' || widthRef.current <= 0) return false;
+      return runWipe(anim, undefined, EPD_RENDER_SETTLE_MS);
+    },
+    [runWipe],
+  );
+
+  // 卸载时停掉动画 / 定时器；若硬件参数还挂着要还原
   useEffect(
     () => () => {
+      // 卸载后作废尚未触发的 arm 定时器，避免在已销毁的页面上挂参
+      tokenRef.current += 1;
       if (stepTimerRef.current) clearTimeout(stepTimerRef.current);
       flashAnimRef.current?.stop();
+      if (epdArmedRef.current) {
+        epdArmedRef.current = false;
+        resetEpdPageTurn();
+      }
     },
     [],
   );
@@ -236,6 +297,7 @@ export function useInkPageTurn(width: number) {
     progress,
     flash,
     begin,
+    playTurn,
     cancel,
   };
 }

@@ -153,6 +153,8 @@ export interface PagedZhihuReaderProps {
   onExitPrev?: () => void;
   onExitNext?: () => void;
   onPageChange?: (index: number, total: number) => void;
+  /** 正文排版完成、目标页（含 startAtLast 指定页）已准备好显示时回调一次 */
+  onReady?: (contentKey: string) => void;
   /** 内容排版就绪后是否直接打开最后一页（从下一个回答退回上一个回答时用） */
   startAtLast?: boolean;
   /** 是否允许选字（默认关闭，避免点按翻页时误触发选词高亮） */
@@ -177,6 +179,7 @@ export function PagedZhihuReader({
   onExitPrev,
   onExitNext,
   onPageChange,
+  onReady,
   startAtLast = false,
   selectable = false,
 }: PagedZhihuReaderProps) {
@@ -233,6 +236,12 @@ export function PagedZhihuReader({
   startAtLastRef.current = startAtLast;
   /** 已经为哪个 contentKey 应用过「落在最后一页」，避免重排/重渲染时反复跳页 */
   const startAppliedKeyRef = useRef<string | null>(null);
+  /** 当前 ready / pages 属于哪个 contentKey（切内容的那一帧 ready 还是旧值，必须核对） */
+  const readyKeyRef = useRef<string | null>(null);
+  /** 已经为哪个 contentKey 通知过 onReady */
+  const readyNotifiedKeyRef = useRef<string | null>(null);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
 
   const contentWidth = Math.max(1, container.w - H_PADDING * 2);
 
@@ -245,6 +254,7 @@ export function PagedZhihuReader({
     sigRef.current = '';
     heightsRef.current = {};
     startAppliedKeyRef.current = null;
+    readyKeyRef.current = null;
     setHeights({});
     setPieces(splitTopLevelHtml(content || ''));
     setPages([]);
@@ -256,6 +266,7 @@ export function PagedZhihuReader({
   // 从下一个回答退回上一个回答时：排版完成后直接落在最后一页
   useEffect(() => {
     if (!startAtLast || !ready || pages.length === 0) return;
+    if (readyKeyRef.current !== contentKey) return;
     if (startAppliedKeyRef.current === contentKey) return;
     startAppliedKeyRef.current = contentKey;
     const last = pages.length - 1;
@@ -263,6 +274,16 @@ export function PagedZhihuReader({
       indexRef.current = last;
       setIndex(last);
     }
+  }, [contentKey, pages.length, ready, startAtLast]);
+
+  // 新内容排版完成、且（若要求）最后一页已定位后，通知外层可以播翻页动画了
+  useEffect(() => {
+    if (!ready || pages.length === 0) return;
+    if (readyKeyRef.current !== contentKey) return;
+    if (startAtLast && startAppliedKeyRef.current !== contentKey) return;
+    if (readyNotifiedKeyRef.current === contentKey) return;
+    readyNotifiedKeyRef.current = contentKey;
+    onReadyRef.current?.(contentKey);
   }, [contentKey, pages.length, ready, startAtLast]);
 
   const reportHeight = useCallback((key: string, h: number) => {
@@ -633,6 +654,7 @@ export function PagedZhihuReader({
     }
     if (cur.length > 0) packed.push(cur);
     sigRef.current = blockSig;
+    readyKeyRef.current = contentKey;
     setPages(packed);
     setReady(true);
   }, [blockSig, blocks, container.w, contentH, heights, pieces, ready]);
@@ -643,6 +665,7 @@ export function PagedZhihuReader({
     if (sigRef.current === blockSig) return;
     sigRef.current = blockSig;
     heightsRef.current = {};
+    readyKeyRef.current = null;
     setHeights({});
     setPages([]);
     setReady(false);

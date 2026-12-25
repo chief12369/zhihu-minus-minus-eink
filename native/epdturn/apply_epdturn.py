@@ -48,6 +48,24 @@ INJECT_LINE = (
 )
 
 
+def is_apk_signature(name):
+    """只丢弃旧 APK 签名条目；META-INF/services、*.version 等资源必须保留，
+    否则 Kotlin 协程等 ServiceLoader 找不到 Main dispatcher 会在启动时崩溃。"""
+    upper = name.upper()
+    if not upper.startswith("META-INF/"):
+        return False
+    base = upper[len("META-INF/"):]
+    if "/" in base:
+        return False
+    return (
+        base == "MANIFEST.MF"
+        or base.endswith(".SF")
+        or base.endswith(".RSA")
+        or base.endswith(".DSA")
+        or base.endswith(".EC")
+    )
+
+
 def run(cmd, **kw):
     print(">>", " ".join(str(c) for c in cmd), flush=True)
     return subprocess.run(cmd, check=True, **kw)
@@ -118,7 +136,7 @@ def merge_apk(base_apk, patched_apk, bundle, out_apk):
         override["assets/index.android.bundle"] = open(bundle, "rb").read()
     with zipfile.ZipFile(base_apk) as zin, zipfile.ZipFile(out_apk, "w") as zout:
         for item in zin.infolist():
-            if item.filename.startswith("META-INF/"):
+            if is_apk_signature(item.filename):
                 continue  # 旧签名条目丢弃，交给 uber-apk-signer 重签
             data = override.get(item.filename)
             if data is None:
@@ -141,6 +159,13 @@ def main():
     ap.add_argument("--bundle", default=None, help="可选：新的 Hermes 字节码 bundle；不传则保留底包内的 bundle")
     ap.add_argument("--apktool-jar", required=True)
     ap.add_argument("--signer-jar", required=True)
+    ap.add_argument(
+        "--ks-debug",
+        default=None,
+        help="可选的旧 debug keystore 路径（uber-apk-signer --ksDebug）；"
+        "不传时 signer 会使用 ~/.android/debug.keystore 或内嵌 keystore，"
+        "可能与本机已安装版本的证书不一致",
+    )
     ap.add_argument("--out-dir", default="build/epdturn")
     ap.add_argument("--out-name", default="zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk")
     args = ap.parse_args()
@@ -174,8 +199,10 @@ def main():
     merge_apk(base_apk, patched, args.bundle, merged)
 
     signed_dir = os.path.join(work, "signed")
-    run(["java", "-Xmx1200m", "-jar", os.path.abspath(args.signer_jar), "-a", merged, "-o", signed_dir, "--allowResign"],
-        stdout=subprocess.DEVNULL)
+    sign_cmd = ["java", "-Xmx1200m", "-jar", os.path.abspath(args.signer_jar), "-a", merged, "-o", signed_dir, "--allowResign"]
+    if args.ks_debug:
+        sign_cmd += ["--ksDebug", os.path.abspath(args.ks_debug)]
+    run(sign_cmd, stdout=subprocess.DEVNULL)
     produced = os.path.join(signed_dir, "merged-aligned-debugSigned.apk")
     final = os.path.join(out_dir, args.out_name)
     shutil.copyfile(produced, final)

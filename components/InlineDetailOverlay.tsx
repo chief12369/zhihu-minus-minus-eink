@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, StyleSheet } from 'react-native';
+import { BackHandler, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import client from '@/api/client';
 import { getAnswer, type AnswerDetail } from '@/api/zhihu';
@@ -15,8 +15,10 @@ import {
   getNeighborAnswerIds,
   RICH_CONTENT_STALE_TIME,
 } from '@/features/rich-content';
+import { useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { useZhihuInfiniteQuery } from '@/hooks/useZhihuInfiniteQuery';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import type { EpdTurnAnim } from '@/utils/epdPageTurn';
 
 export interface InlineAnswerTarget {
   kind: 'answer';
@@ -46,6 +48,11 @@ export function InlineDetailOverlay({
   const routeFocused = useIsFocused();
   const queryClient = useQueryClient();
   const enableBrowseHistory = useSettingsStore((s) => s.enableBrowseHistory);
+  const { width: windowWidth } = useWindowDimensions();
+  // 回答之间的切换也在新回答显示完成后播一次硬件幕布动画（仅「左右翻页」模式生效）
+  const { playTurn } = useInkPageTurn(windowWidth);
+  /** 即将切换到的回答就绪后要播的幕布方向（hr 下一个 / hl 上一个） */
+  const pendingTurnAnimRef = React.useRef<EpdTurnAnim | null>(null);
 
   // 左右滑动切换同一问题下的回答：内嵌模式下自己维护当前回答 ID
   const [activeId, setActiveId] = useState(target.id);
@@ -59,8 +66,8 @@ export function InlineDetailOverlay({
   // 本次切换是否要落在最后一页：只有「其他回答首页点左侧退回上一个回答」时为 true
   const [startAtLast, setStartAtLast] = useState(false);
 
-  /** 切到同一问题的另一个回答，并把当前回答压入返回栈 */
-  const switchToAnswer = useCallback((nextId: string) => {
+  /** 切到同一问题的另一个回答，并把当前回答压入返回栈；新回答就绪后播 anim 动画 */
+  const switchToAnswer = useCallback((nextId: string, anim: EpdTurnAnim) => {
     const cur = activeIdRef.current;
     if (!nextId || nextId === cur) return;
     if (!historyRef.current.includes(cur)) {
@@ -69,6 +76,7 @@ export function InlineDetailOverlay({
       historyRef.current = historyRef.current.filter((id) => id !== cur);
       historyRef.current.push(cur);
     }
+    pendingTurnAnimRef.current = anim;
     activeIdRef.current = nextId;
     setStartAtLast(false);
     setActiveId(nextId);
@@ -77,10 +85,19 @@ export function InlineDetailOverlay({
   useEffect(() => {
     activeIdRef.current = target.id;
     historyRef.current = [];
+    pendingTurnAnimRef.current = null;
     setStartAtLast(false);
     setActiveId(target.id);
     pendingNextRef.current = false;
   }, [target.id]);
+
+  /** 新回答排版完成、首页真正显示出来之后，才播切换回答的翻页动画 */
+  const handleReaderReady = useCallback(() => {
+    const anim = pendingTurnAnimRef.current;
+    if (!anim) return;
+    pendingTurnAnimRef.current = null;
+    playTurn(anim);
+  }, [playTurn]);
 
   // 当前回答（仅在 target 没带 questionId 时用它补全问题 ID，与详情页共用缓存）
   const { data: activeAnswer } = useQuery({
@@ -136,7 +153,7 @@ export function InlineDetailOverlay({
     const index = answerIds.indexOf(activeId);
     if (index >= 0 && index + 1 < answerIds.length) {
       pendingNextRef.current = false;
-      switchToAnswer(answerIds[index + 1]);
+      switchToAnswer(answerIds[index + 1], 'hr');
       return true;
     }
     // 列表还没加载完，或者还有下一页回答：等数据到了自动切
@@ -163,7 +180,7 @@ export function InlineDetailOverlay({
     const index = answerIds.indexOf(activeId);
     if (index >= 0 && index + 1 < answerIds.length) {
       pendingNextRef.current = false;
-      switchToAnswer(answerIds[index + 1]);
+      switchToAnswer(answerIds[index + 1], 'hr');
       return;
     }
     if (!answersLoading && !isFetchingNextPage && !hasNextPage) {
@@ -188,7 +205,7 @@ export function InlineDetailOverlay({
       }
       const index = answerIds.indexOf(activeId);
       if (index <= 0) return;
-      switchToAnswer(answerIds[index - 1]);
+      switchToAnswer(answerIds[index - 1], 'hl');
     },
     [activeId, answerIds, goNextAnswer, switchToAnswer],
   );
@@ -205,6 +222,7 @@ export function InlineDetailOverlay({
     const prev = historyRef.current.pop();
     if (prev && prev !== cur) {
       pendingNextRef.current = false;
+      pendingTurnAnimRef.current = 'hl';
       activeIdRef.current = prev;
       setStartAtLast(true);
       setActiveId(prev);
@@ -268,6 +286,7 @@ export function InlineDetailOverlay({
         onSwitchAnswer={handleSwitchAnswer}
         onExitPrev={handleExitPrev}
         onExitNext={handleExitNext}
+        onReaderReady={handleReaderReady}
         startAtLast={startAtLast}
       />
 

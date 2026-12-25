@@ -61,7 +61,7 @@
 
 | 界面 | 左 | 中 | 右 |
 | --- | --- | --- | --- |
-| 首页 / 列表（`InkPager`） | 26%：上一条 | 48%：打开当前条目 | 26%：下一条 |
+| 首页 / 列表（`InkPager`） | 26%：上一条 | 48%：打开当前条目（推荐与热榜都取首个回答进入内嵌整屏正文，失败才回退详情路由；折叠组先展开） | 26%：下一条 |
 | 正文阅读（`PagedZhihuReader`） | 35%：上一页（带边界回调） | 交互区（链接 / 图片 / 选字） | 35%：下一页（带边界回调） |
 
 ### 3.2 正文左侧点按三级规则
@@ -73,6 +73,8 @@
 3. **其他页** → 正常上一页。
 
 右侧：末页再点右侧 → 进入同一问题下的下一个回答（必要时 `fetchNextPage` 等待）；已经是最后一个回答才关闭并让列表翻下一条（`onExitNext`）。
+
+**翻页动效为 `wipe` 时的动画规则**：所有切换都是「先切内容 / 等新内容画上屏幕，再播一次硬件幕布」。`InkPager` 左右翻页为 `hr`/`hl`；`InlineDetailOverlay` 切到下一个回答播 `hr`、退回上一个回答播 `hl`，由 `PagedZhihuReader.onReady`（新回答排版完成、必要时已落在最后一页）触发 `playTurn(anim)`；`onExitNext` 关闭正文后调 `flipPage(1, 'hc')`，先切到下一个问题卡片，再播「两侧同时向中间合拢」幕布。`InkPager.flip(direction, anim?)` / `useInkPageTurn.begin(..., { anim })` 可覆盖默认方向。`PagedZhihuReader` 必须用 `readyKeyRef` 核对 `ready/pages` 属于当前 `contentKey`，不要把旧的 `ready` 判给新内容（否则动画会在旧回答上提前触发）。
 
 ### 3.3 音量键（原生注入，`native/volkeys/`）
 
@@ -87,7 +89,7 @@
 | 值 | 名称 | 行为 |
 | --- | --- | --- |
 | `none` | 无动画（默认） | 硬切 |
-| `wipe` | 左右翻页 | 调用 Yota EPD 硬件幕布动画（见 §4）；非 Yota 设备上等同硬切 |
+| `wipe` | 左右翻页 | 调用 Yota EPD 硬件幕布动画（见 §4）；先切到新页，150ms 后再在新页上播一次幕布；非 Yota 设备上等同硬切 |
 | `wave` | 波浪幕布 | 纯软件：纸白波浪幕布扫入盖满 → 换页 → 同方向扫出，约 0.9s |
 | `flash` | 墨闪刷新 | 整屏闪黑，切页在黑幕中完成 |
 
@@ -104,33 +106,42 @@
 
 ## 4. Yota EPD 硬件幕布翻页链路（最容易踩坑）
 
-### 4.1 时序
+### 4.1 时序（先到新页，再播动画）
 
 ```
-JS  useInkPageTurn.begin()  [mode === 'wipe']
- │  ① armEpdPageTurn(dir) → FileSystem.writeAsStringAsync(cacheDir + 'epd_turn_cmd', 'hr:<ts>:<seq>')
- │        dir=1 下一页 → 'hr'；dir=-1 上一页 → 'hl'
- │  ② 等 EPD_ARM_DELAY_MS (70ms) → apply() 切到新页
- │  ③ 等 EPD_TURN_TOTAL_MS (520ms) → resetEpdPageTurn() 写 'reset:<ts>:<seq>'，解锁翻页
+JS  useInkPageTurn.begin(from, to, dir, apply, { anim? })  [mode === 'wipe']
+ │  ① runWipe(anim, apply)：先 apply() 切页（或内容已切好时 apply 为空，如 playTurn）
+ │       anim = options.anim ?? (dir === 1 ? 'hr' : 'hl')；hc = 两侧向中间合拢
+ │  ② 等 EPD_RENDER_SETTLE_MS (150ms)：让 React 把新页真正画上屏幕
+ │  ③ 写命令文件 cacheDir/epd_turn_cmd，内容 '<anim>:<ts>:<seq>'（hr / hl / hc）
+ │  ④ 再等 EPD_NATIVE_AUTO_RESET_MS (90ms) → 写 'reset:<ts>:<seq>'（兜底复位）
+ │  ⑤ 等 EPD_TURN_TOTAL_MS (520ms，从 arm 起算) → epdArmed = false、解锁翻页
  ▼
 原生 EpdTurnWatcher（守护线程，MainActivity.onCreate 启动，10ms 轮询）
- │  读 cache/epd_turn_cmd，去重（sLastRaw），只认前缀 reset / hr / hl
+ │  读 cache/epd_turn_cmd，去重（sLastRaw），只认前缀 reset / hr / hl / hc
  │  → runOnUiThread(EpdCmd) → EpdTurn.handle(activity, cmd)
  ▼
 EpdTurn.handle（反射，不依赖 <uses-library>）
  ├─ DexClassLoader('/system/priv-app/YotaDevicesSDK/YotaDevicesSDK.apk', cacheDir /* 不能传 null */)
  │    加载 com.yotadevices.sdk.Epd / Epd$Animation / EpdUpdateParams
- ├─ arm:  Animation.getAnimationHorizontalRight(activity)  ['hr']
- │       或 Animation.getAnimationHorizontalLeft(activity) ['hl']
+ ├─ arm:  hr → Animation.getAnimationHorizontalRight(activity)
+ │        hl → Animation.getAnimationHorizontalLeft(activity)
+ │        hc → Animation.getAnimationHorizontalClose(activity)
  │        params = Epd.getEpdUpdateParams(decorView)
  │        params.setUpdateType(4); params.setDithering(1)
  │        params.setCustomAnimation(frames)
  │        Epd.setEpdUpdateParams(decorView, params)
+ │        decorView.invalidate()                    // 在已显示的新页上触发整屏刷新，EPD 按帧播幕布
+ │        decorView.postDelayed(EpdCmd(activity,"reset"), 64ms)  // 单次生效：尽快复位参数
  └─ reset: params.setCustomAnimation(null); params.setUpdateType(0); params.setDithering(0)
             Epd.setEpdUpdateParams(decorView, params)
 ```
 
-动画由 EPD 控制器在**新页的第一次整屏刷新**时播放：竖帘从所点一侧推进 → 帘后是新页的黑底白字负片 → 整屏反色清屏 → 第二道竖帘翻回白底黑字。页面内容不跟帘子移动。
+动画由 EPD 控制器在**新页的第一次整屏刷新**时播放：竖帘从所点一侧推进 → 帘后是新页的黑底白字负片 → 整屏反色清屏 → 第二道竖帘翻回白底黑字；`hc` 则是左右两侧同时向中间合拢切入负片。页面内容不跟帘子移动。
+
+- **为什么要「先切页再挂参」**：早期「先挂参 → 等 70ms → apply()」会被 tap 本身或随后的重绘提前消费参数，出现旧页先黑屏 / 闪负片、再硬切新页；现在新页先渲染 150ms，再 `invalidate()` 播幕布，观感是新页已经出现、随即播放翻页动画。
+- **为什么复位要快（原生 64ms + JS 90ms 兜底）**：参数还挂着的窗口里，任何额外重绘（图片解码、页码、相邻回答预取）都会再播一遍负片；`invalidate()` 的刷新在下一两帧（约 16–32ms）就提交给 EPD 控制器，64ms 足够它消费这一帧，又不会把窗口拉长到让后续重绘命中。`EPD_TURN_TOTAL_MS=520ms` 只负责锁住新的翻页。
+- **单次锁**：`busyRef` 在整个 520ms 内忽略新翻页；`tokenRef` 在 `cancel()` / 卸载 / 模式切换时作废悬而未决的 150ms 定时器。卸载时若已 `epdArmed` 要补发 `reset`。
 
 ### 4.2 为什么用命令文件而不是深链
 
@@ -142,9 +153,10 @@ EpdTurn.handle（反射，不依赖 <uses-library>）
 2. **`DexClassLoader` 的 optimizedDirectory 在 API 25 不能传 `null`**（NPE），传 `context.getCacheDir().getAbsolutePath()`。
 3. **`MainActivity` 不能有第二个 `onCreate`**：synthetic 追加同名方法会导致 dex 校验失败（`Direct/virtual method ... not in expected list`），ART 直接拒绝加载整个 dex，表现是「应用点不开」。只在原有 `onCreate` 的 `invoke-super` 之后插入一行 `invoke-static {p0}, ...EpdTurn;->startWatcher(Landroid/app/Activity;)V`（只用 p0，`.locals 0` 不用改）。
 4. **新增 smali 类的构造函数必须写 `.method constructor <init>`**；写成 `.method public <init>` 会被归进 virtual methods，同样 dex 校验失败。`EpdCmd` 做成独立顶层类（`implements Runnable`），不要用内部类。
-5. **smali 分支方向极易写反**：`if-eqz v0, :label` 是「v0 == 0 时跳转」；判断 `File.length()` 用 `cmp-long` 后 `if-lez v1, :sleep_normal`（长度 <= 0 才跳过读取）。历史上 `if-nez` / `if-gtz` 写反导致动画静默不触发。
-6. **reset 要把 updateType / dithering 还原为 0、customAnimation 置 null**，否则后续普通刷新也会套用动画参数。
-7. 反射调用失败会被 `catch Throwable` 吞掉只打一条 `EpdTurn` 日志（`fail: ...`），真机验证时用 `adb logcat -s EpdTurn` 看 `armed hr frames=…` / `reset ok`。
+5. **smali 分支方向极易写反**：`if-eqz v0, :label` 是「v0 == 0 时跳转」，`if-nez` 是「v0 != 0 时跳转」。判断 `File.length()` 用 `cmp-long` 后 `if-lez v1, :sleep_normal`（长度 <= 0 才跳过读取）。2026-12-26 就踩过：`hl` 解析写成 `if-nez v3, :try_hc` 后，内容为 `hl:…` 时 v3=1 被跳去试 `hc`、`hc` 不匹配又 `if-eqz` 去 sleep，导致 `hl` 被静默丢弃、退回上一个回答没有动画。串联判断应写 `if-eqz v3, :next_try`，匹配时落到 `goto :parsed`。改完逐个命令（`reset/hr/hl/hc`）核对分支走向，并用 `logcat -s EpdTurn` 验证 `hr` / `hl` / `hc` 的 `armed … frames=60` 都出现过。
+6. **reset 要把 updateType / dithering 还原为 0、customAnimation 置 null**，否则后续普通刷新也会套用动画参数；arm 后要 `decorView.invalidate()` 才会立即触发带动画的整屏刷新，并 `postDelayed` 约 64ms 自动 reset，防止一次切换播两遍负片。
+7. 反射调用失败会被 `catch Throwable` 吞掉只打一条 `EpdTurn` 日志（`fail: ...`），真机验证时用 `adb logcat -s EpdTurn` 看 `armed hr/hl/hc frames=…` / `reset ok`。
+8. **改 `apply_epdturn.py` 的合并逻辑时，只能丢弃 `META-INF/MANIFEST.MF` 与顶层 `*.SF/*.RSA/*.DSA/*.EC`**；不能像早先那样 `startswith("META-INF/")` 整目录跳过，否则丢掉 `META-INF/services/…` 与 `*.version`，启动会崩 `Module with the Main dispatcher is missing`（kotlinx-coroutines-android 的 ServiceLoader 找不到 `Dispatchers.Main`）。
 
 ### 4.4 重建原生补丁
 
@@ -159,7 +171,7 @@ python native/epdturn/apply_epdturn.py \
 ```
 
 - 本机只有 32 位 Java 8，apktool 用 `-Xmx1200m`（脚本已写死，再大起不来）。
-- 签名始终用 uber-apk-signer 内嵌的旧 debug 证书（证书 SHA-256 `1e08a903…`），与 Releases 里历史包一致，用户才能覆盖安装保留登录。`~/.android/debug.keystore` 可能已被重建，**不要用它**。
+- 签名始终用旧 debug 证书（证书 SHA-256 `1e08a903…`），与 Releases 里历史包一致，用户才能覆盖安装保留登录。`~/.android/debug.keystore` 可能已被重建，**不要用它**：脚本通过 `--ks-debug <旧 debug.keystore 路径>` 显式传给 uber-apk-signer（历史路径 `C:\Users\Administrator\WorkBuddy\2026-12-21-18-00-22\tmp_sign\debug.keystore`，不入库）。
 - 音量键补丁重建方式同理：`native/volkeys/apply_volkeys.py`（用法见文件头注释）。
 
 ---
@@ -180,7 +192,7 @@ npx expo export:embed --platform android --dev false --bytecode \
 ```
 
 - **底包**：v0.6.1 官方 arm64-v8a 预览 APK（或已含原生注入的上一版权威产物）。底包、`build/`、`node_modules/`、keystore 都不入库。
-- **合并原则**：只替换 `AndroidManifest.xml`、`classes*.dex`、`assets/index.android.bundle`，其余条目（资源、原生库）保持底包原样；丢弃 `META-INF/` 后重签。
+- **合并原则**：只替换 `AndroidManifest.xml`、`classes*.dex`、`assets/index.android.bundle`，其余条目（资源、原生库、`META-INF/services` 等）保持底包原样；只丢弃旧签名条目（`META-INF/MANIFEST.MF`、顶层 `*.SF/*.RSA/*.DSA/*.EC`）后重签，不要整目录丢弃 `META-INF/`。
 - **APK 命名**：`zhihu-minus-minus-v0.6.1-<特性>-arm64-v8a.apk`；发布用 git tag / Release tag 如 `v0.6.1-hwwipe`（历史 tag `v0.6.1-eink` 保留不动）。
 - **发布**：创建 Release、上传 APK，并在 Release 说明里写 SHA-256 与「不含登录信息」声明。
 - **不要**提交 `android/`、`ios/`、`.expo/`、`build/`（已在 `.gitignore`）。
@@ -207,7 +219,9 @@ adb logcat -d -s EpdTurn AndroidRuntime | tail -20
 ```
 
 - 冷启动后进程存活、无 `FATAL EXCEPTION`；
-- 选「左右翻页」后翻页日志出现 `hr:<ts>:<seq>` / `armed hr frames=<N>` / `reset ok`；
+- 选「左右翻页」后翻页日志出现 `hr:<ts>:<seq>` / `armed hr frames=<N>` / `reset ok`；切到下一个回答出现 `hr`，退回上一个回答出现 `hl`，退出正文回列表出现 `hc`；每次切换只出现一次 `armed …`，约 65–90ms 后 `reset ok`；
+- 热榜卡片中键进入内嵌整屏正文（底部页码 `1 / N`，可点右侧翻页），失败才回退问题详情；
+- 硬件负片幕布由 EPD 控制器直接播放，不经过 Android 帧缓冲，`screencap` / `screenrecord` 拍不到负片帧，只能靠日志单次 `armed` + 真机目视确认；
 - 界面铺满 720×1280（没有缩到左上角）；
 - 左侧点按三档规则、音量键、翻页后页面内容正确（可 `adb shell screencap` 看 EPD）。
 - 未做真机验证的内容要在交付说明里写清楚「未验证」。

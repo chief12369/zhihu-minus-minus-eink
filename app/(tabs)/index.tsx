@@ -38,6 +38,7 @@ import {
   getContentVoteCount,
   getContentVoteState,
   getFeed,
+  getQuestionAnswers,
   type RawFeedItem,
   type RawFeedTarget,
 } from '@/api/zhihu';
@@ -95,6 +96,7 @@ import {
   getFeedContentKey,
   getInMemoryFeedKey,
 } from '@/utils/feedIdentity';
+import type { EpdTurnAnim } from '@/utils/epdPageTurn';
 import { resolveLocalAccountKey } from '@/utils/localAccount';
 import { refreshInfiniteQuery } from '@/utils/query';
 import ProfileScreen from './profile';
@@ -133,7 +135,7 @@ function isTabType(value: string): value is TabType {
 interface TabListHandle {
   scrollToOffset: (args: { offset: number; animated?: boolean }) => void;
   refresh?: () => void;
-  flipPage?: (direction: 1 | -1) => void;
+  flipPage?: (direction: 1 | -1, anim?: EpdTurnAnim) => void;
 }
 
 interface FeedListHandle extends TabListHandle {
@@ -275,7 +277,8 @@ export default function HomeScreen() {
 
   const handleInlineExitNext = useCallback(() => {
     setInlineDetailTarget(null);
-    listRefs.current[currentPage]?.flipPage?.(1);
+    // 读完问题返回问题列表：先直接切到下一个问题，再播「两侧向中间合拢」的硬件幕布动画
+    listRefs.current[currentPage]?.flipPage?.(1, 'hc');
   }, [currentPage]);
 
   const showChrome = useCallback(() => {
@@ -1298,7 +1301,8 @@ const FeedList = React.forwardRef<
         if (args.offset <= 0.5) pagerRef.current?.scrollToTop();
       },
       refresh: handleRefresh,
-      flipPage: (direction: 1 | -1) => pagerRef.current?.flip(direction),
+      flipPage: (direction: 1 | -1, anim?: EpdTurnAnim) =>
+        pagerRef.current?.flip(direction, anim),
     }));
 
     const pageTopPadding = insets.top + TOP_NAV_HEIGHT + 12;
@@ -1312,12 +1316,49 @@ const FeedList = React.forwardRef<
       return `feed-${key || index}`;
     };
 
+    // 热榜条目和推荐流一样：取该问题下的首个回答，走内嵌整屏分页阅读；
+    // 拿不到回答时再退回问题详情路由
+    const hotOpenPendingRef = useRef(false);
+    const openHotInlineAnswer = async (item: HotItem): Promise<boolean> => {
+      if (!onOpenAnswerInline || !cookies || !item.questionId) return false;
+      if (hotOpenPendingRef.current) return true;
+      hotOpenPendingRef.current = true;
+      try {
+        const res = await getQuestionAnswers(
+          item.questionId,
+          0,
+          'default',
+          'data[*].id',
+        );
+        const first = res?.data?.[0];
+        if (!first?.id) return false;
+        onOpenAnswerInline({
+          kind: 'answer',
+          id: String(first.id),
+          questionId: String(item.questionId),
+          title: item.title,
+        });
+        return true;
+      } catch (error) {
+        console.warn('打开热榜回答失败，退回问题详情页', error);
+        return false;
+      } finally {
+        hotOpenPendingRef.current = false;
+      }
+    };
+
     const openFeedModel = (model: InkFeedModel) => {
       if (model.kind === 'collapsed') {
         toggleCollapsed(model.group.groupKey);
         return;
       }
       if (model.kind === 'hot') {
+        if (onOpenAnswerInline && cookies) {
+          void openHotInlineAnswer(model.item).then((opened) => {
+            if (!opened) openHotItemDetail(router, model.item, cookies);
+          });
+          return;
+        }
         openHotItemDetail(router, model.item, cookies);
         return;
       }

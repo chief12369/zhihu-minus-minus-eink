@@ -20,14 +20,15 @@ import { InkRevealCurtain } from '@/components/InkRevealCurtain';
 import { INK, PAPER } from '@/constants/inkTheme';
 import { useInkPageTurn } from '@/hooks/useInkPageTurn';
 import { usePagingGesture } from '@/hooks/useScreenPaging';
+import type { EpdTurnAnim } from '@/utils/epdPageTurn';
 
 export interface InkPagerHandle {
   /** 回到第一页（刷新 / 点击当前 tab 时使用） */
   scrollToTop: () => void;
   /** 当前页码 */
   getIndex: () => number;
-  /** 按方向翻一页（1 下一页 / -1 上一页） */
-  flip: (direction: 1 | -1) => void;
+  /** 按方向翻一页（1 下一页 / -1 上一页）；anim 可指定硬件幕布样式（如 hc 两侧合拢） */
+  flip: (direction: 1 | -1, anim?: EpdTurnAnim) => void;
 }
 
 export interface InkPagerRenderInfo {
@@ -109,7 +110,11 @@ function InkPagerInner<T>(
   // 已经完成首帧布局（预渲染就绪）的页面 key
   const readyKeysRef = useRef<Set<string>>(new Set());
   // 等待目标页就绪后再翻页的请求
-  const pendingRef = useRef<{ key: string; dir: 1 | -1 } | null>(null);
+  const pendingRef = useRef<{
+    key: string;
+    dir: 1 | -1;
+    anim?: EpdTurnAnim;
+  } | null>(null);
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearPending = useCallback(() => {
@@ -121,18 +126,24 @@ function InkPagerInner<T>(
   }, []);
 
   const commit = useCallback(
-    (nextIndex: number) => {
+    (nextIndex: number, anim?: EpdTurnAnim) => {
       const list = pagesRef.current;
       const cur = indexRef.current;
       if (nextIndex < 0 || nextIndex >= list.length) return;
       if (nextIndex === cur) return;
       const dir: 1 | -1 = nextIndex > cur ? 1 : -1;
       // 动画进行中会被 beginTurn 忽略；此时不推进页码
-      beginTurn(cur, nextIndex, dir, () => {
-        if (indexRef.current === nextIndex) return;
-        indexRef.current = nextIndex;
-        setIndex(nextIndex);
-      });
+      beginTurn(
+        cur,
+        nextIndex,
+        dir,
+        () => {
+          if (indexRef.current === nextIndex) return;
+          indexRef.current = nextIndex;
+          setIndex(nextIndex);
+        },
+        anim ? { anim } : undefined,
+      );
       if (nextIndex >= list.length - 2) {
         onEndReachedRef.current?.();
       }
@@ -141,7 +152,7 @@ function InkPagerInner<T>(
   );
 
   const requestFlip = useCallback(
-    (dir: 1 | -1) => {
+    (dir: 1 | -1, anim?: EpdTurnAnim) => {
       const cur = indexRef.current;
       const list = pagesRef.current;
       const next = cur + dir;
@@ -153,17 +164,17 @@ function InkPagerInner<T>(
       const key = getKeyRef.current(list[next], next);
       if (readyKeysRef.current.has(key)) {
         clearPending();
-        commit(next);
+        commit(next, anim);
         return;
       }
       // 目标页还没就绪（尚未完成整屏布局）：挂起，等 onLayout 后立刻切换
       clearPending();
-      pendingRef.current = { key, dir };
+      pendingRef.current = { key, dir, anim };
       pendingTimerRef.current = setTimeout(() => {
         const pending = pendingRef.current;
         pendingRef.current = null;
         pendingTimerRef.current = null;
-        if (pending) commit(indexRef.current + pending.dir);
+        if (pending) commit(indexRef.current + pending.dir, pending.anim);
       }, 320);
     },
     [clearPending, commit],
@@ -175,7 +186,7 @@ function InkPagerInner<T>(
       const pending = pendingRef.current;
       if (pending && pending.key === key) {
         clearPending();
-        commit(indexRef.current + pending.dir);
+        commit(indexRef.current + pending.dir, pending.anim);
       }
     },
     [clearPending, commit],
@@ -249,7 +260,8 @@ function InkPagerInner<T>(
         }
       },
       getIndex: () => indexRef.current,
-      flip: (direction: 1 | -1) => requestFlip(direction),
+      flip: (direction: 1 | -1, anim?: EpdTurnAnim) =>
+        requestFlip(direction, anim),
     }),
     [cancelTurn, clearPending, requestFlip],
   );

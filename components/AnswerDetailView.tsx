@@ -38,6 +38,8 @@ interface AnswerDetailViewProps {
   /** 内嵌阅读：第一页再往前 / 最后一页再往后 */
   onExitPrev?: () => void;
   onExitNext?: () => void;
+  /** 正文排版完成、首页已就绪（用于切换回答后播翻页动画） */
+  onReaderReady?: () => void;
   /** 从下一个回答退回时直接落在最后一页 */
   startAtLast?: boolean;
 }
@@ -51,6 +53,7 @@ export const AnswerDetailView = ({
   onSwitchAnswer,
   onExitPrev,
   onExitNext,
+  onReaderReady,
   startAtLast = false,
 }: AnswerDetailViewProps) => {
   const router = useRouter();
@@ -350,6 +353,7 @@ export const AnswerDetailView = ({
             onSwitchAnswer={onSwitchAnswer}
             onExitPrev={onExitPrev}
             onExitNext={onExitNext}
+            onReady={onReaderReady}
             startAtLast={startAtLast}
           />
         )}

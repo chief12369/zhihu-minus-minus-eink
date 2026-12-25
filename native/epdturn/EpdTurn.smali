@@ -159,6 +159,17 @@ if-eqz v1, :sleep_normal
     invoke-virtual {v1, v2}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
     move-result v3
 
+    # v3 == 0 才不是 hl，去试 hc；是 hl 则落到 goto :parsed
+    if-eqz v3, :try_hc
+
+    goto :parsed
+
+    :try_hc
+    const-string v2, "hc"
+
+    invoke-virtual {v1, v2}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v3
+
     if-eqz v3, :sleep_normal
 
     :parsed
@@ -389,7 +400,7 @@ if-eqz v1, :sleep_normal
     invoke-virtual {v7, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
     move-result v7
 
-    if-eqz v7, :anim_hl
+    if-eqz v7, :check_hl
 
     # frames = Animation.getAnimationHorizontalRight(activity)
     const-class v7, Landroid/content/Context;
@@ -409,7 +420,14 @@ if-eqz v1, :sleep_normal
 
     goto :got_frames
 
-    :anim_hl
+    :check_hl
+    const-string v7, "hl"
+
+    invoke-virtual {v7, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v7
+
+    if-eqz v7, :anim_hc
+
     # frames = Animation.getAnimationHorizontalLeft(activity)
     const-class v7, Landroid/content/Context;
 
@@ -420,6 +438,25 @@ if-eqz v1, :sleep_normal
     move-result-object v8
 
     const-string v9, "getAnimationHorizontalLeft"
+
+    invoke-static {v3, v9, v7, v8}, Lcom/huamu013/ZhihuMinusMinus/EpdTurn;->invokeStatic(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v6
+
+    check-cast v6, [I
+
+    goto :got_frames
+
+    :anim_hc
+    # frames = Animation.getAnimationHorizontalClose(activity)：两侧同时向中间合拢
+    const-class v7, Landroid/content/Context;
+
+    invoke-static {v7}, Lcom/huamu013/ZhihuMinusMinus/EpdTurn;->types1(Ljava/lang/Class;)[Ljava/lang/Class;
+    move-result-object v7
+
+    invoke-static {p0}, Lcom/huamu013/ZhihuMinusMinus/EpdTurn;->args1(Ljava/lang/Object;)[Ljava/lang/Object;
+    move-result-object v8
+
+    const-string v9, "getAnimationHorizontalClose"
 
     invoke-static {v3, v9, v7, v8}, Lcom/huamu013/ZhihuMinusMinus/EpdTurn;->invokeStatic(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)Ljava/lang/Object;
     move-result-object v6
@@ -560,6 +597,21 @@ if-eqz v1, :sleep_normal
     const-string v9, "setEpdUpdateParams"
 
     invoke-static {v2, v9, v7, v8}, Lcom/huamu013/ZhihuMinusMinus/EpdTurn;->invokeStatic(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    # 新页此刻已经显示：invalidate 触发一次整屏刷新，EPD 控制器按动画帧播放负片幕布
+    invoke-virtual {v0}, Landroid/view/View;->invalidate()V
+
+    # 单次生效：invalidate 的整屏刷新在下一两帧内提交给 EPD 控制器，
+    # 尽快（约 64ms）复位参数，缩小窗口，避免随后的重绘再播一次负片
+    new-instance v11, Lcom/huamu013/ZhihuMinusMinus/EpdCmd;
+
+    const-string v12, "reset"
+
+    invoke-direct {v11, p0, v12}, Lcom/huamu013/ZhihuMinusMinus/EpdCmd;-><init>(Landroid/app/Activity;Ljava/lang/String;)V
+
+    const-wide/16 v12, 0x40
+
+    invoke-virtual {v0, v11, v12, v13}, Landroid/view/View;->postDelayed(Ljava/lang/Runnable;J)Z
 
     new-instance v7, Ljava/lang/StringBuilder;
 

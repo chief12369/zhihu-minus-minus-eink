@@ -31,7 +31,7 @@
 | 点按区域 | 宽度 | 行为 |
 | --- | --- | --- |
 | 屏幕左侧 | 26% | 上一条 |
-| 屏幕中间 | 48% | 打开当前条目（回答直接进入内嵌全文；折叠组先展开；热榜走问题详情） |
+| 屏幕中间 | 48% | 打开当前条目（推荐条目与热榜条目都取该问题首个回答进入内嵌整屏全文；折叠组先展开；获取回答失败才回退问题详情） |
 | 屏幕右侧 | 26% | 下一条 |
 
 - 底部「展开全文 ▾」按钮拥有独立的可点区域（优先级高于中间区），点击进入该回答全文。
@@ -44,6 +44,8 @@
 | 左侧 | 上一页；在**当前回答的第一页**时按三级规则：① 当前是首个回答（从列表点进来的那条）→ 退出阅读回到主页 / 列表原位置；② 当前是其他回答 → 退到**上一个看过的回答的最后一页**；③ 其他页 → 正常上一页 |
 | 右侧 | 下一页；已在最后一页时**进入同一问题的下一个回答**（下一批回答未加载完时自动等待并切过去）；只有已是该问题最后一个回答时，才退回首页并翻下一条内容 |
 | 中间 | 正文内链接、图片、选字等原有交互 |
+
+- 翻页动效选「左右翻页」时：**先把新页切出来，等新页真正画上屏幕后再播一次硬件幕布**（避免先闪旧页负片再硬切新页）；正文右侧 / 左侧切换回答时，新回答排版完成后分别播 `hr` / `hl`，退回上一个回答时直接落在它的最后一页并播 `hl`；读完最后一个回答退回问题列表时，先切到下一个问题，再从左右两侧同时向中间合拢切入负片（`hc`）。每次切换只挂一次动画参数（详见 §3.9）。
 
 - 左侧三级规则在 `InlineDetailOverlay`（内嵌浮层）与 `app/answer/[id].tsx`（独立路由页）各有一份实现：都用 `historyRef` 记录看过的回答栈，浮层额外用 `startAtLast` 让 `PagedZhihuReader` 落在上一个回答的最后一页。
 
@@ -60,7 +62,7 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `components/InkPager.tsx`（新增） | 通用一屏一页容器：纯白背景/纯黑内容、整屏高度计算、左侧 26% / 中间 48% / 右侧 26% 点按区、`flip(direction)` 句柄供父级联动、预渲染完成前不切换 |
+| `components/InkPager.tsx`（新增） | 通用一屏一页容器：纯白背景/纯黑内容、整屏高度计算、左侧 26% / 中间 48% / 右侧 26% 点按区、`flip(direction, anim?)` 句柄供父级联动（`anim` 可指定 `hc` 等硬件幕布样式）、预渲染完成前不切换 |
 | `components/InkPages.tsx`（新增） | 首页各频道的整屏页（推荐、热榜、关注、日报等）；页脚「展开全文」独立可点区；通过 `onOpenDetail` 可走内嵌打开 |
 | `components/PagedContainer.tsx`（新增） | 将任意单个内容块包装为整屏页 |
 | `components/PagedFlashList.tsx`（新增） | 以「一屏一页」驱动的 FlashList 封装，用于列表型页面 |
@@ -73,7 +75,7 @@
 | 文件 | 说明 |
 | --- | --- |
 | `utils/pagedHtmlSplit.ts`（新增） | HTML 分块工具：剥除 script 等非渲染标签、把 `div/section/article/main` 等布局容器展开为独立顶层块、按句号/问号/叹号等**句子边界**切分长段落（标点跟随前句、长句退到逗号或硬切，并保持内联标签闭合）、清理残余合并 |
-| `components/PagedZhihuReader.tsx`（新增） | 正文预分页阅读器：先测量每个块的高度（含图片/视频/表格/公式等复杂块单独测量），再按固定页高贪心装箱成页；末页不足一屏自然留白；支持 `onExitPrev` / `onExitNext` 边界回调；支持 `contentKey` 切换时重建分页 |
+| `components/PagedZhihuReader.tsx`（新增） | 正文预分页阅读器：先测量每个块的高度（含图片/视频/表格/公式等复杂块单独测量），再按固定页高贪心装箱成页；末页不足一屏自然留白；支持 `onExitPrev` / `onExitNext` 边界回调；支持 `contentKey` 切换时重建分页；`onReady` 在内容排版完成（含 `startAtLast` 最后一页定位）后回调一次，用于切换回答后播翻页动画 |
 | `components/AnswerDetailView.tsx` | 回答详情改为使用 `PagedZhihuReader`（`contentKey`、作者行作为 leading、元信息作为 trailing、`onSwitchAnswer`、`onExitPrev`、`onExitNext`）；移除原有 ScrollView 分页/选字逻辑 |
 | `app/article/[id].tsx` | 文章详情改用 `PagedZhihuReader`；日报从 `data.body` 取正文并剔除 `<div class="meta">` 块；标题、作者、专栏、发布信息作为页首/页尾 |
 | `features/rich-content/components/ZhihuContent.tsx` | 导出 `renderers`，供分页测量复用同一套富文本渲染 |
@@ -95,7 +97,7 @@
 | --- | --- |
 | `patches/expo-router+55.0.5.patch`（新增） | 对 `expo-router@55.0.5` 的 `global-state/routing.js` 打三层补丁：① 队列改为不可变快照 `[...queue, action]`，让订阅者可靠收到通知；② 增加 120ms 自排水兜底，若队列没有正常被处理则用 `navigationRef` 直接派发；③ 增加 750ms 看门狗：若 `push` 后当前路由 key 未变化，则解析目标路径并 `resetRoot(state)` 强制跳转，覆盖搜索、评论区、热榜问题页等仍走路由的场景 |
 | `components/InlineDetailOverlay.tsx`（新增） | 方案 B：回答详情不经过路由，以 `absoluteFill` 浮层（`zIndex: 2000 / elevation: 30`）直接内嵌在首页之上；暴露 `InlineAnswerTarget` 与 `prefetchInlineAnswer` 预取，关闭时首页位置保持不变 |
-| `app/(tabs)/index.tsx` | 首页新增内嵌详情状态与开关；回答条目直接内嵌打开；末页右点关闭并顺手翻到下一条；热榜等仍走路由（看门狗兜底） |
+| `app/(tabs)/index.tsx` | 首页新增内嵌详情状态与开关；回答条目直接内嵌打开；热榜条目同样取问题首个回答内嵌打开（失败回退问题详情路由）；末页右点关闭并先切到下一条，再播 `hc` 两侧合拢幕布 |
 
 为什么采用「内嵌 + 看门狗」而不是等上游：上游新版（SDK 58）里评论页仍是 `router.push`，只是底层升级后队列不再失效；旧版无法照搬升级，所以在旧版 router 上打补丁，并把最常用、问题最多的**回答详情**彻底绕开路由。这样即使队列再次抽风，回答全文、展开、翻页都不会受影响；其余页面由看门狗兜底。
 
@@ -202,13 +204,33 @@
 
 用户期望的观感不是软件遮罩，而是 YotaPaper 那种调用墨水屏控制器（`com.yotadevices.sdk.Epd`）播放的**全屏硬件幕布动画**：一道竖帘从右向左推进，帘经过处已换成新页内容但显示为黑底白字的负片；帘到左边缘时整屏变成一帧深色反色阅读页；随后第二道竖帘从右向左扫过，把反色画面翻回正常白底黑字。上一页方向相反，内容不跟帘子移动。
 
-- **链路**：JS `hooks/useInkPageTurn.ts`（`wipe` 分支）→ `utils/epdPageTurn.ts` 把 `hr:<ts>:<seq>` / `hl:…` / `reset:…` 写进 `cacheDir/epd_turn_cmd` → 原生守护线程 `EpdTurnWatcher`（`MainActivity.onCreate` 里 `EpdTurn.startWatcher` 启动，10ms 轮询）→ `runOnUiThread(EpdCmd)` → `EpdTurn.handle` 通过 `DexClassLoader` 加载 `/system/priv-app/YotaDevicesSDK/YotaDevicesSDK.apk` 并反射：`Animation.getAnimationHorizontalRight/Left(activity)`、`Epd.getEpdUpdateParams(decorView)`、`setUpdateType(4)`、`setDithering(1)`、`setCustomAnimation(frames)`、`Epd.setEpdUpdateParams(decorView, params)`；JS 等 `EPD_ARM_DELAY_MS=70ms` 后 `apply()` 切页，等 `EPD_TURN_TOTAL_MS=520ms` 后写 `reset`（`setUpdateType(0)` / `setDithering(0)` / `setCustomAnimation(null)`）。
+- **链路**：JS `hooks/useInkPageTurn.ts`（`wipe` 分支）→ `utils/epdPageTurn.ts` 把 `hr:<ts>:<seq>` / `hl:…` / `hc:…` / `reset:…` 写进 `cacheDir/epd_turn_cmd` → 原生守护线程 `EpdTurnWatcher`（`MainActivity.onCreate` 里 `EpdTurn.startWatcher` 启动，10ms 轮询）→ `runOnUiThread(EpdCmd)` → `EpdTurn.handle` 通过 `DexClassLoader` 加载 `/system/priv-app/YotaDevicesSDK/YotaDevicesSDK.apk` 并反射：`Animation.getAnimationHorizontalRight/Left/Close(activity)`、`Epd.getEpdUpdateParams(decorView)`、`setUpdateType(4)`、`setDithering(1)`、`setCustomAnimation(frames)`、`Epd.setEpdUpdateParams(decorView, params)`。**2026-12-26 起改为先切页、再由原生 `invalidate()` 在已显示的新页上触发一次幕布并约 64ms 自动复位参数，详见 §3.9**（§3.8 其余链路说明仍适用）。
 - **为什么不用深链**：`Linking.openURL('zhihu--://epd-turn?...')` 会触发 Activity resume 重绘，可能抢在切页前消费掉动画参数（旧页负片、新页无动画）；写缓存文件不经过 Activity 生命周期。
 - **坑**：① 不能加 `<uses-library android:name="com.yotadevices.sdk"/>`（Yota 框架会改变窗口度量，界面被压成 480×853）；② API 25 的 `DexClassLoader` optimizedDirectory 不能传 null（用 cacheDir）；③ `MainActivity` 不能再追加第二个 `onCreate`（dex 校验失败 → 应用打不开），只在原 `onCreate` 的 `invoke-super` 后插一行 `invoke-static {p0}, ...EpdTurn;->startWatcher(Landroid/app/Activity;)V`；④ 新增 smali 构造函数必须写 `.method constructor <init>`（写成 `.method public <init>` 会被归进 virtual，同样 dex 校验失败）；⑤ `if-eqz/if-lez` 方向写反会静默不触发（判空用 `if-eqz`，`File.length()` 用 `cmp-long` 后 `if-lez` 跳过）；⑥ `reset` 要把 `updateType`/`dithering` 还原为 0。
 - **源码与复现**：`native/epdturn/`（`EpdTurn.smali`、`EpdCmd.smali`、`apply_epdturn.py`、`merge_apk.py`）。脚本：apktool 反编译底包 → 拷入两个 smali 并在 `MainActivity.onCreate` 注入启动调用 → 回编 → 只替换 `AndroidManifest.xml`、`classes*.dex`（可选新 bundle）到目标 APK → uber-apk-signer 同签名重签。
 - **方向**：`dir=1`（下一页）→ `hr`（HorizontalRight）；`dir=-1`（上一页）→ `hl`（HorizontalLeft）。
 - **产物**：`zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk`（30,855,428 字节，SHA-256 `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42`；无 debuggable，签名与历史包一致）。
 - **真机验证（YOTA Y3，2026-12-24）**：EPD 屏、动效选「左右翻页」；点右侧翻页 `logcat -s EpdTurn` 依次出现 `hr:…`、`armed hr frames=60`、`reset ok`，页面 2/9 → 3/9；应用冷启动无 FATAL。左侧三级返回规则在 `InlineDetailOverlay` / `app/answer/[id].tsx` 中实现（见 §2 正文阅读表）。
+
+### 3.9 翻页动画顺序、回答切换与热榜内嵌（2026-12-26）
+
+针对五个使用问题做的修正：
+
+1. **热榜正文与推荐一致、可整屏分页翻页**：热榜卡片中键不再直接跳问题详情路由，而是先取该问题首个回答 ID，再用 `InlineDetailOverlay` 内嵌 `PagedZhihuReader`（与推荐同一条链路，整屏分页、点按 / 音量键翻页）；接口失败或无 Cookie 时回退原来的问题详情路由。
+2. **先到下一页、再播翻页动画**：`wipe` 分支从「先挂参→等 70ms→切页」改为「**先 `apply()` 切页 → 等 `EPD_RENDER_SETTLE_MS=150ms` 让新页画上屏幕 → 写 `hr/hl/hc` 命令**」；原生 `EpdTurn.handle` 挂参后调用 `decorView.invalidate()` 触发一次整屏刷新，让 EPD 控制器在**已经显示的新页**上播放幕布，不再先把旧页刷成负片再硬切。
+3. **正文切换回答也有翻页动画**：`InlineDetailOverlay` 切到下一回答 / 上一回答时记录方向（`hr` / `hl`），`AnswerDetailView → PagedZhihuReader` 新增 `onReady`，等新回答排版完成（`ready` 且若 `startAtLast` 已定位最后一页）后调用 `useInkPageTurn.playTurn(anim)`：新回答内容已在屏幕上，150ms 后单独播一次幕布。`PagedZhihuReader` 用 `readyKeyRef` 核对 `ready/pages` 属于当前 `contentKey`，避免切换那一帧沿用旧 `ready` 提前触发。
+4. **一次切换只播一次负片**：原生挂参后**约 64ms** 自动 `postDelayed` 复位参数（只够 `invalidate()` 那一帧被 EPD 控制器消费），极小化后续重绘（图片加载、页码变化等）再次命中挂参窗口的概率；JS 在 `EPD_NATIVE_AUTO_RESET_MS=90ms` 再兜底发 `reset`，`EPD_TURN_TOTAL_MS=520ms` 后解锁翻页。实测连续翻 25 页：25 次点击对应 25 次 `armed hr`，无重复。
+5. **退出正文回问题列表先切下一个问题，再播「两侧合拢」**：`handleInlineExitNext` 关闭内嵌详情后调用 `InkPager.flip(1, 'hc')`；`InkPager` 的 `flip(direction, anim?)` / `beginTurn(..., options)` / `runWipe(anim, ...)` 全程透传 `anim`。原生 `EpdTurn` 新增 `hc` 命令解析与 `Animation.getAnimationHorizontalClose(activity)` 分支（两侧同时向中间合拢切入负片）；`hl` 为自左向右、`hr` 为自右向左。
+6. **顺带修复**：`native/epdturn/EpdTurn.smali` 解析 `hl` 时 `if-nez` 写反（应为 `if-eqz`），此前 `hl` 命令会被静默丢弃，导致「退回上一个回答」没有幕布动画；`useInkPageTurn` 卸载清理时作废 `tokenRef`，避免卸载后残余的 150ms 定时器仍向原生挂参。
+
+- **源码位置**：`hooks/useInkPageTurn.ts`、`utils/epdPageTurn.ts`、`components/InkPager.tsx`、`components/InlineDetailOverlay.tsx`、`components/AnswerDetailView.tsx`、`components/PagedZhihuReader.tsx`、`app/(tabs)/index.tsx`、`native/epdturn/EpdTurn.smali`。
+- **真机验证（YOTA Y3，2026-12-26，Android 7.1.1 / 1080×1920）**：
+  - 热榜第一张卡片中键 → 内嵌正文 `1 / 27`，右侧点按翻到 `2 / 27` 并只出现一次 `armed hr frames=60`；连翻 25 次到 `27 / 27` 共 25 次 `armed hr`；
+  - 末页右点切到下一个回答（`Wayne Leung`，`1 / 2`）：先生成 API 请求并排版，约 0.3s 后单次 `armed hr`；
+  - 第一页左点退回上一个回答：先落在 `27 / 27` 并单次 `armed hl`（修复 `hl` 分支后）；推荐流 `3 / 3` 回答退回验证同样单次 `armed hl`；
+  - 临时构建验证 `hc` 链路（从内嵌正文关闭时触发 `flipPage(1, 'hc')`）：列表先切到下一张问题卡片（`2 / 8`），日志 `hc:…` → `armed hc frames=60` → `reset ok`，正式包已还原临时改动；
+  - 录屏 / 截图无法看到硬件负片幕布（由 EPD 控制器直接播放，不经过 Android 帧缓冲），动画观感以日志中单次 `armed` + 设备实机显示为准。
+- **产物**：`zhihu-minus-minus-v0.6.1-turnorder-arm64-v8a.apk`（30,859,524 字节，SHA-256 见 §4 更新日志；无 debuggable，签名证书 SHA-256 `1e08a903…` 与历史包一致，可覆盖安装保留登录状态）。
 
 ---
 
@@ -242,7 +264,8 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 
 | 版本 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| **「硬件幕布」版（最新，2026-12-24）**：音量键 + Yota EPD 硬件幕布翻页 + 左侧三档返回 | `zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk` | 29.4 MiB | `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42` |
+| **「硬件幕布」加强版（最新，2026-12-26）**：热榜内嵌分页 + 先切页再播幕布 + 回答切换 `hr`/`hl` + 一次切换只播一次 + 退出正文播 `hc` 两侧合拢 | `zhihu-minus-minus-v0.6.1-turnorder-arm64-v8a.apk` | 29.4 MiB | `f679d8d1c27b8937f8fca354cc5d73fe83df1aa8f9e1ea116a3694748135084b` |
+| 「硬件幕布」版（2026-12-24）：音量键 + Yota EPD 硬件幕布翻页 + 左侧三档返回 | `zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk` | 29.4 MiB | `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42` |
 | 「素笺」只读版：内嵌思源宋体 + 素笺版式 + 读完回答进下一个回答 | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-sujian-arm64-v8a.apk` | 28.9 MiB | `f08e6118f27741adce4663a5f229975fd7965c994616817610125064ba6cb65c` |
 | 评论框透明版（删占位文案，仍可写评论） | `zhihu-minus-minus-v0.6.1-paged-inkbook-transparent-arm64-v8a.apk` | 21.8 MiB | `e81004de16433713a8087bea6175a177d8a340beeb76739870519b673e6fdc39` |
 | 评论只读版（隐藏底部输入栏与「回复」按钮） | `zhihu-minus-minus-v0.6.1-paged-inkbook-noinput-arm64-v8a.apk` | 21.8 MiB | `e6b1030b0cf3f28780cfbf29721aeece2984d62197bf4f9e2ae9f61bfd926767` |
@@ -257,6 +280,8 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 
 > 2026-12-24 更新（硬件幕布翻页 + 左侧三档返回，见 §3.8）：`zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk`（30,855,428 字节，SHA-256 `5241c7640af7c0f1b5a21c3c811743f25bff3f40614bdd2efec92665601eec42`；在音量键版基础上注入 `native/epdturn`：翻页动效「左右翻页」改为调用 Yota EPD 控制器硬件幕布动画；正文第一页点左侧按「首个回答→回主页 / 其他回答→上一回答最后一页 / 其他页→上一页」三档处理；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-hwwipe`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-hwwipe/zhihu-minus-minus-v0.6.1-hwwipe-arm64-v8a.apk)）。
 
+> 2026-12-26 更新（翻页动画顺序与回答切换修正，见 §3.9）：`zhihu-minus-minus-v0.6.1-turnorder-arm64-v8a.apk`（30,859,524 字节，SHA-256 `f679d8d1c27b8937f8fca354cc5d73fe83df1aa8f9e1ea116a3694748135084b`）：热榜卡片与推荐一样进入内嵌整屏分页正文；翻页改为先切到新页再在 150ms 后播一次硬件幕布，原生挂参后 `invalidate()` 并在约 64ms 自动复位参数（一次切换只播一次负片）；正文内切换回答在新回答就绪后播 `hr` / `hl`；退出正文回问题列表先切到下一个问题再播 `hc`（两侧向中间合拢）；修复 `hl` 命令解析分支写反导致无动画的问题；同签名可覆盖安装并保留登录状态；已上传 Release `v0.6.1-turnorder`：[下载](https://github.com/chief12369/zhihu-minus-minus-eink/releases/download/v0.6.1-turnorder/zhihu-minus-minus-v0.6.1-turnorder-arm64-v8a.apk)）。
+
 安装提示：
 
 - 与旧版使用同一签名，可直接覆盖安装并保留登录状态；如果之前装的是其他签名版本，需先卸载（会清除本地登录）。
@@ -269,7 +294,7 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 
 - 仅 `arm64-v8a`；其他 ABI 需自行重新构建。
 - 「想法」详情页、游客预览页仍沿用原有的滑动吸附翻页（已去掉 3 行重叠，但未接入 `PagedZhihuReader`）。
-- 热榜问题页、搜索、评论区仍走 `expo-router` 路由，由 750ms `resetRoot` 看门狗兜底：正常情况下无感，极端故障时最多延迟约 0.75 秒跳转。
+- 搜索、评论区以及热榜内嵌取回答失败时的回退仍走 `expo-router` 路由，由 750ms `resetRoot` 看门狗兜底：正常情况下无感，极端故障时最多延迟约 0.75 秒跳转。
 - 日报等接口偶发 `Network Error` 属于知乎接口网络问题，与本分支改动无关。
 - 本分支只做「墨水屏阅读体验 + 旧安卓可用性」相关改动，未同步上游 v0.6.1 之后的新功能。
 
@@ -302,4 +327,5 @@ Release `v0.6.1-eink` 提供多个构建，按喜好任选其一，**同签名�
 | `56f6555` | 素笺版式：全站内嵌思源宋体、细墨线题饰、读完回答进入下一个回答 |
 | `397cf83` | 原生音量键翻页（smali 注入 `MainActivity.dispatchKeyEvent`） |
 | `ecdc22f` | 推荐流本地去重曝光写入 + 收藏夹正文整屏分页 |
-| 本次 | 左侧三档返回；翻页动效「左右翻页」改为 Yota EPD 硬件幕布（`native/epdturn`）；README 面向普通用户重写、AGENTS.md 面向 AI 重写 |
+| `3ce4dc9` | 左侧三档返回；翻页动效「左右翻页」改为 Yota EPD 硬件幕布（`native/epdturn`）；README 面向普通用户重写、AGENTS.md 面向 AI 重写 |
+| 本次 | 热榜内嵌可翻页正文；先切页再播硬件幕布（150ms settle + `invalidate()` + 原生 64ms 自动复位）；回答切换播 `hr`/`hl`；退出正文先切下一问题再播 `hc` 两侧合拢；修复 `hl` 解析分支与正文就绪竞态 |
